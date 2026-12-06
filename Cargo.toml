@@ -1,12 +1,13 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*", "xtask"]
-exclude = ["vendor"]
+exclude = ["vendor", "tools/hammerpdf-twain32"]
 default-members = ["crates/*", "apps/pdfcraft", "apps/pdfcraft-cli", "xtask"]
 
 [workspace.package]
 version = "0.23.2"
 edition = "2024"
+authors = ["armmerhammer-oss"]
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"
 repository = "https://github.com/storytold/pdfcraft"
@@ -91,6 +92,8 @@ pdfcraft-preflight = { path = "crates/preflight", version = "0.23.2" }
 pdfcraft-export = { path = "crates/export", version = "0.23.2" }
 pdfcraft-edit = { path = "crates/edit", version = "0.23.2" }
 pdfcraft-create = { path = "crates/create", version = "0.23.2" }
+pdfcraft-scan-wia = { path = "crates/scan-wia", version = "0.23.2" }
+pdfcraft-scan = { path = "crates/scan", version = "0.23.2" }
 pdfcraft-forms = { path = "crates/forms", version = "0.23.2" }
 pdfcraft-xfa = { path = "crates/xfa", version = "0.23.2" }
 pdfcraft-render = { path = "crates/render", version = "0.23.2" }

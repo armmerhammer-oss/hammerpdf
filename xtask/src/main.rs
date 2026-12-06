@@ -11,6 +11,7 @@ mod layers;
 mod license_check;
 mod macos_integration;
 mod netcheck;
+mod package_win;
 mod parity;
 mod pdf_deps;
 mod screenshots;
@@ -59,7 +60,13 @@ const COMMANDS: &[(&str, &str, Command)] = &[
     ),
     ("screenshots", "Regenerate the README screenshots in docs/images/ and their ATTRIBUTION entries", screenshots::run),
     ("models", "Fetch the OCR models (ATTRIBUTION.toml kind = \"model\") into assets/models/, verified by SHA-256", assets::models),
+    (
+        "models-thai",
+        "Fetch the Thai PaddleOCR ONNX models (ATTRIBUTION.toml kind = \"model-thai\") into models/, verified by SHA-256",
+        assets::models_thai,
+    ),
     ("demo-pdf", "Build dist/demo/pdfcraft-showcase.pdf (needs Google Chrome or Chromium)", demo_pdf::run),
+    ("package-win", "Build HammerPDF.exe, hammerpdf-cli.exe, and hammerpdf-twain32.exe and assemble dist/HammerPDF-win-x64/", package_win::run),
     (
         "web-worker-link",
         "Hash the web build's OCR worker files and name the worker in index.html (a Trunk post-build hook runs it)",

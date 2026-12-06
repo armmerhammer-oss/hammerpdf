@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="HammerPDF"
+    Manufacturer="armmerhammer-oss"
+    Version="$(var.Version)"
+    UpgradeCode="7021F968-7577-4B78-82B0-958E365765B2"
+    Scope="perUserOrMachine"
+    Compressed="yes"
+    Language="1033">
+    <SummaryInformation
+      Description="HammerPDF - Offline Thai PDF Workbench and Scanner Suite"
+      Manufacturer="armmerhammer-oss" />
+
+    <!-- Same-version upgrades let successive pre-releases of one X.Y.Z replace each other.
+         Remove existing version early (afterInstallValidate) so moved/updated components clean up properly. -->
+    <MajorUpgrade
+      AllowSameVersionUpgrades="yes"
+      DowngradeErrorMessage="A newer version of HammerPDF is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Windows Installer requires an Icon id ending in .ico or .exe for Add/Remove Programs. -->
+    <Icon Id="HammerPdfIcon.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="HammerPdfIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/armmerhammer-oss/hammerpdf" />
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/armmerhammer-oss/hammerpdf/releases" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/armmerhammer-oss/hammerpdf/issues" />
+
+    <!-- Dual-scope installation policy: default to per-user (%LOCALAPPDATA%\Programs\HammerPDF),
+         allow per-machine (Program Files\HammerPDF), remember custom INSTALLFOLDER across upgrades,
+         and prevent mixed per-user + per-machine duplicate installs. -->
+    <Property Id="INSTALLFOLDER" Secure="yes" />
+    <Property Id="HAMMERPDF_SCOPE" Value="user" Secure="yes" />
+    <Property Id="HAMMERPDF_USER_DIR" Secure="yes" />
+    <Property Id="HAMMERPDF_MACHINE_DIR" Secure="yes" />
+
+    <Property Id="HAMMERPDF_U_DIR" Secure="yes">
+      <RegistrySearch Id="HammerPdfUDirSearch" Root="HKCU" Key="Software\HammerPDF" Name="InstallDir" Type="raw" />
+    </Property>
+    <SetProperty Id="HAMMERPDF_USER_DIR" Action="HammerPdfUFromDIR" Value="[HAMMERPDF_U_DIR]" After="AppSearch" Sequence="both" Condition="NOT HAMMERPDF_USER_DIR AND HAMMERPDF_U_DIR" />
+    <Property Id="HAMMERPDF_U_FOLDER" Secure="yes">
+      <RegistrySearch Id="HammerPdfUFolderSearch" Root="HKCU" Key="Software\HammerPDF" Name="InstallFolder" Type="raw" />
+    </Property>
+    <SetProperty Id="HAMMERPDF_USER_DIR" Action="HammerPdfUFromFOLDER" Value="[HAMMERPDF_U_FOLDER]" After="HammerPdfUFromDIR" Sequence="both" Condition="NOT HAMMERPDF_USER_DIR AND HAMMERPDF_U_FOLDER" />
+    <Property Id="HAMMERPDF_U_PATH" Secure="yes">
+      <RegistrySearch Id="HammerPdfUPathSearch" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\HammerPDF.exe" Name="Path" Type="raw" />
+    </Property>
+    <SetProperty Id="HAMMERPDF_USER_DIR" Action="HammerPdfUFromPATH" Value="[HAMMERPDF_U_PATH]" After="HammerPdfUFromFOLDER" Sequence="both" Condition="NOT HAMMERPDF_USER_DIR AND HAMMERPDF_U_PATH" />
+
+    <Property Id="HAMMERPDF_M_DIR" Secure="yes">
+      <RegistrySearch Id="HammerPdfMDirSearch" Root="HKLM" Key="Software\HammerPDF" Name="InstallDir" Type="raw" />
+    </Property>
+    <SetProperty Id="HAMMERPDF_MACHINE_DIR" Action="HammerPdfMFromDIR" Value="[HAMMERPDF_M_DIR]" After="HammerPdfUFromPATH" Sequence="both" Condition="NOT HAMMERPDF_MACHINE_DIR AND HAMMERPDF_M_DIR" />
+    <Property Id="HAMMERPDF_M_FOLDER" Secure="yes">
+      <RegistrySearch Id="HammerPdfMFolderSearch" Root="HKLM" Key="Software\HammerPDF" Name="InstallFolder" Type="raw" />
+    </Property>
+    <SetProperty Id="HAMMERPDF_MACHINE_DIR" Action="HammerPdfMFromFOLDER" Value="[HAMMERPDF_M_FOLDER]" After="HammerPdfMFromDIR" Sequence="both" Condition="NOT HAMMERPDF_MACHINE_DIR AND HAMMERPDF_M_FOLDER" />
+    <Property Id="HAMMERPDF_M_PATH" Secure="yes">
+      <RegistrySearch Id="HammerPdfMPathSearch" Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\HammerPDF.exe" Name="Path" Type="raw" />
+    </Property>
+    <SetProperty Id="HAMMERPDF_MACHINE_DIR" Action="HammerPdfMFromPATH" Value="[HAMMERPDF_M_PATH]" After="HammerPdfMFromFOLDER" Sequence="both" Condition="NOT HAMMERPDF_MACHINE_DIR AND HAMMERPDF_M_PATH" />
+
+    <SetProperty Id="HAMMERPDF_SCOPE" Action="HammerPdfPreferMachineScope" Value="machine" After="HammerPdfMFromPATH" Sequence="ui" Condition="ALLUSERS = 1 OR (HAMMERPDF_MACHINE_DIR AND NOT HAMMERPDF_USER_DIR)" />
+
+    <SetProperty Id="INSTALLFOLDER" Action="HammerPdfRestoreMachineFolder" Value="[HAMMERPDF_MACHINE_DIR]" Before="HammerPdfRestoreUserFolder" Sequence="both" Condition="NOT INSTALLFOLDER AND ALLUSERS = 1 AND HAMMERPDF_MACHINE_DIR" />
+    <SetProperty Id="INSTALLFOLDER" Action="HammerPdfRestoreUserFolder" Value="[HAMMERPDF_USER_DIR]" Before="CostInitialize" Sequence="both" Condition="NOT INSTALLFOLDER AND ALLUSERS &lt;&gt; 1 AND HAMMERPDF_USER_DIR" />
+
+    <?if $(sys.BUILDARCH) = x86 ?>
+    <SetProperty Id="INSTALLFOLDER" Action="HammerPdfDefaultMachineFolder" Value="[%ProgramFiles(x86)]\HammerPDF\" After="HammerPdfRestoreUserFolder" Sequence="ui" Condition="NOT INSTALLFOLDER AND ALLUSERS = 1 AND VersionNT64" />
+    <SetProperty Id="INSTALLFOLDER" Action="HammerPdfDefaultMachineFolder32" Value="[%ProgramFiles]\HammerPDF\" After="HammerPdfDefaultMachineFolder" Sequence="ui" Condition="NOT INSTALLFOLDER AND ALLUSERS = 1 AND NOT VersionNT64" />
+    <SetProperty Id="INSTALLFOLDER" Action="HammerPdfDefaultUserFolder" Value="[LocalAppDataFolder]Programs\HammerPDF\" After="HammerPdfDefaultMachineFolder32" Sequence="ui" Condition="NOT INSTALLFOLDER AND ALLUSERS &lt;&gt; 1" />
+    <?else?>
+    <SetProperty Id="INSTALLFOLDER" Action="HammerPdfDefaultMachineFolder" Value="[%ProgramW6432]\HammerPDF\" After="HammerPdfRestoreUserFolder" Sequence="ui" Condition="NOT INSTALLFOLDER AND ALLUSERS = 1" />
+    <SetProperty Id="INSTALLFOLDER" Action="HammerPdfDefaultUserFolder" Value="[LocalAppDataFolder]Programs\HammerPDF\" After="HammerPdfDefaultMachineFolder" Sequence="ui" Condition="NOT INSTALLFOLDER AND ALLUSERS &lt;&gt; 1" />
+    <?endif?>
+
+    <Launch Condition="Installed OR ALLUSERS &lt;&gt; 1 OR NOT HAMMERPDF_USER_DIR" Message="HammerPDF is already installed for your user account. Choose Only for me to update it, or uninstall that copy before switching to Everyone." />
+    <Launch Condition="Installed OR ALLUSERS = 1 OR NOT HAMMERPDF_MACHINE_DIR" Message="HammerPDF is already installed for everyone on this computer. Choose Everyone to update it, or pass ALLUSERS=1 to msiexec. Uninstall that copy before switching to Only for me." />
+
+    <!-- Desktop shortcut: enabled by default on fresh install, preserved on upgrade if present. -->
+    <Property Id="INSTALLDESKTOPSHORTCUT" Secure="yes" />
+    <Property Id="EXISTINGDESKTOPSHORTCUT" Secure="yes" />
+    <Property Id="EXISTINGDESKTOPSHORTCUT_USER">
+      <DirectorySearch Id="DesktopSearchUser" Path="[DesktopFolder]" Depth="0">
+        <FileSearch Name="HammerPDF.lnk" />
+      </DirectorySearch>
+    </Property>
+    <Property Id="EXISTINGDESKTOPSHORTCUT_MACHINE">
+      <DirectorySearch Id="DesktopSearchMachine" Path="[%PUBLIC]\Desktop" Depth="0">
+        <FileSearch Name="HammerPDF.lnk" />
+      </DirectorySearch>
+    </Property>
+    <SetProperty Id="EXISTINGDESKTOPSHORTCUT" Action="HammerPdfExistingMachineShortcut" Value="[EXISTINGDESKTOPSHORTCUT_MACHINE]" After="HammerPdfLoadOption2U" Sequence="first" Condition="ALLUSERS = 1 AND EXISTINGDESKTOPSHORTCUT_MACHINE" />
+    <SetProperty Id="EXISTINGDESKTOPSHORTCUT" Action="HammerPdfExistingUserShortcut" Value="[EXISTINGDESKTOPSHORTCUT_USER]" After="HammerPdfExistingMachineShortcut" Sequence="first" Condition="ALLUSERS &lt;&gt; 1 AND EXISTINGDESKTOPSHORTCUT_USER" />
+    <SetProperty Id="INSTALLDESKTOPSHORTCUT" Action="SetInstallDesktopShortcut" Value="1" After="HammerPdfExistingUserShortcut" Sequence="first" Condition="NOT INSTALLDESKTOPSHORTCUT AND (NOT WIX_UPGRADE_DETECTED OR EXISTINGDESKTOPSHORTCUT)" />
+
+    <!-- File Explorer context menus: enabled by default on fresh install, preserved on upgrade if present. -->
+    <Property Id="INSTALLPDFCONTEXTMENU" Secure="yes" />
+    <Property Id="EXISTINGPDFCONTEXTMENU" Secure="yes" />
+    <Property Id="HAMMERPDF_OPTION_1_M" Secure="yes">
+      <RegistrySearch Id="HammerPdfOption1MSearch" Root="HKLM" Key="Software\Classes\SystemFileAssociations\.pdf\shell\HammerPDF.Open" Type="raw" />
+    </Property>
+    <SetProperty Id="EXISTINGPDFCONTEXTMENU" Action="HammerPdfLoadOption1M" Value="[HAMMERPDF_OPTION_1_M]" After="LaunchConditions" Sequence="both" Condition="ALLUSERS = 1" />
+    <Property Id="HAMMERPDF_OPTION_1_U" Secure="yes">
+      <RegistrySearch Id="HammerPdfOption1USearch" Root="HKCU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\HammerPDF.Open" Type="raw" />
+    </Property>
+    <SetProperty Id="EXISTINGPDFCONTEXTMENU" Action="HammerPdfLoadOption1U" Value="[HAMMERPDF_OPTION_1_U]" After="HammerPdfLoadOption1M" Sequence="both" Condition="ALLUSERS &lt;&gt; 1" />
+    <SetProperty Id="INSTALLPDFCONTEXTMENU" Action="SetInstallPdfContextMenu" Value="1" After="HammerPdfLoadOption2U" Sequence="first" Condition="NOT INSTALLPDFCONTEXTMENU AND (NOT WIX_UPGRADE_DETECTED OR EXISTINGPDFCONTEXTMENU)" />
+
+    <Property Id="INSTALLIMAGECONTEXTMENU" Secure="yes" />
+    <Property Id="EXISTINGIMAGECONTEXTMENU" Secure="yes" />
+    <Property Id="HAMMERPDF_OPTION_2_M" Secure="yes">
+      <RegistrySearch Id="HammerPdfOption2MSearch" Root="HKLM" Key="Software\Classes\SystemFileAssociations\.png\shell\HammerPDF.CreatePdf" Type="raw" />
+    </Property>
+    <SetProperty Id="EXISTINGIMAGECONTEXTMENU" Action="HammerPdfLoadOption2M" Value="[HAMMERPDF_OPTION_2_M]" After="HammerPdfLoadOption1U" Sequence="both" Condition="ALLUSERS = 1" />
+    <Property Id="HAMMERPDF_OPTION_2_U" Secure="yes">
+      <RegistrySearch Id="HammerPdfOption2USearch" Root="HKCU" Key="Software\Classes\SystemFileAssociations\.png\shell\HammerPDF.CreatePdf" Type="raw" />
+    </Property>
+    <SetProperty Id="EXISTINGIMAGECONTEXTMENU" Action="HammerPdfLoadOption2U" Value="[HAMMERPDF_OPTION_2_U]" After="HammerPdfLoadOption2M" Sequence="both" Condition="ALLUSERS &lt;&gt; 1" />
+    <SetProperty Id="INSTALLIMAGECONTEXTMENU" Action="SetInstallImageContextMenu" Value="1" After="HammerPdfLoadOption2U" Sequence="first" Condition="NOT INSTALLIMAGECONTEXTMENU AND (NOT WIX_UPGRADE_DETECTED OR EXISTINGIMAGECONTEXTMENU)" />
+
+    <UIRef Id="HammerPdfInstallerUI" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="HammerPDF">
+        <Directory Id="ModelsFolder" Name="models" />
+        <Directory Id="FontsFolder" Name="fonts" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="Main" Title="HammerPDF" Level="1">
+      <ComponentGroupRef Id="HammerPdfFiles" />
+      <ComponentGroupRef Id="HammerPdfModels" />
+      <ComponentGroupRef Id="HammerPdfFonts" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="HammerPdfFiles" Directory="INSTALLFOLDER">
+      <Component Id="HammerPdfApp" Guid="CA2807DB-69DD-4B98-BD6A-293B524F1952">
+        <File Id="HammerPdfExe" Source="$(var.BinDir)\HammerPDF.exe" KeyPath="yes" />
+
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\HammerPDF.exe" Value="[#HammerPdfExe]" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\HammerPDF.exe" Name="Path" Value="[INSTALLFOLDER]" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\HammerPDF" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+
+        <!-- Offer HammerPDF in Windows "Open with" and Settings > Default apps without hijacking .pdf defaults. -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\HammerPDF.Document" Value="PDF Document" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\HammerPDF.Document\DefaultIcon" Value="&quot;[#HammerPdfExe]&quot;,-2" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\HammerPDF.Document\shell\open\command" Value="&quot;[#HammerPdfExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\HammerPDF.Document" Name="TypeOverlay" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.pdf\OpenWithProgids" Name="HammerPDF.Document" Value="" Type="string" />
+
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\HammerPDF.exe" Name="FriendlyAppName" Value="HammerPDF" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\HammerPDF.exe\DefaultIcon" Value="&quot;[#HammerPdfExe]&quot;,-2" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\HammerPDF.exe\SupportedTypes" Name=".pdf" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\HammerPDF.exe\shell\open\command" Value="&quot;[#HammerPdfExe]&quot; &quot;%1&quot;" Type="string" />
+
+        <RegistryValue Root="HKMU" Key="Software\HammerPDF\Capabilities" Name="ApplicationName" Value="HammerPDF" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\HammerPDF\Capabilities" Name="ApplicationDescription" Value="Offline Thai PDF workbench and document scanner suite" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\HammerPDF\Capabilities" Name="ApplicationIcon" Value="[#HammerPdfExe],0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\HammerPDF\Capabilities\FileAssociations" Name=".pdf" Value="HammerPDF.Document" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\RegisteredApplications" Name="HammerPDF" Value="Software\HammerPDF\Capabilities" Type="string" />
+      </Component>
+
+      <!-- Non-advertised shortcuts pointing directly to HammerPDF.exe so taskbar pins and file handlers work cleanly. -->
+      <Component Id="HammerPdfStartMenuShortcut" Directory="ProgramMenuFolder" Guid="6C8E12A6-8024-4E5B-922E-A1F3B43E3061">
+        <Shortcut Id="StartMenuShortcut" Name="HammerPDF" Description="HammerPDF - Offline Thai PDF Workbench" Target="[#HammerPdfExe]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKMU" Key="Software\HammerPDF\Shortcuts" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Component Id="HammerPdfDesktopShortcut" Directory="DesktopFolder" Guid="3B524257-6C1B-496A-A07A-FEF9B30DCBB9" Condition="INSTALLDESKTOPSHORTCUT = 1">
+        <Shortcut Id="DesktopShortcut" Name="HammerPDF" Description="HammerPDF - Offline Thai PDF Workbench" Target="[#HammerPdfExe]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKMU" Key="Software\HammerPDF\Shortcuts" Name="Desktop" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <!-- Explorer context menus for PDF files: "Open with HammerPDF" and "Combine files in HammerPDF". -->
+      <Component Id="HammerPdfPdfContextMenu" Guid="A324D239-086B-4017-A294-940CEBE1307D" Condition="INSTALLPDFCONTEXTMENU = 1">
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\HammerPDF.Open" Value="Open with HammerPDF" Type="string" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\HammerPDF.Open" Name="Icon" Value="&quot;[#HammerPdfExe]&quot;,0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\HammerPDF.Open" Name="MultiSelectModel" Value="Document" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\HammerPDF.Open\command" Value="&quot;[#HammerPdfExe]&quot; &quot;%1&quot;" Type="string" />
+
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\HammerPDF.Combine" Value="Combine files in HammerPDF" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\HammerPDF.Combine" Name="Icon" Value="&quot;[#HammerPdfExe]&quot;,0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\HammerPDF.Combine" Name="MultiSelectModel" Value="Document" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.pdf\shell\HammerPDF.Combine\command" Value="&quot;[#HammerPdfExe]&quot; --combine &quot;%1&quot;" Type="string" />
+      </Component>
+
+      <!-- Explorer context menu for supported image formats: "Create PDF with HammerPDF…". -->
+      <Component Id="HammerPdfImageContextMenu" Guid="9B18D06A-AE80-466B-922E-E28285894AAD" Condition="INSTALLIMAGECONTEXTMENU = 1">
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.png\shell\HammerPDF.CreatePdf" Value="Create PDF with HammerPDF…" Type="string" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.png\shell\HammerPDF.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.png\shell\HammerPDF.CreatePdf\command" Value="&quot;[#HammerPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpg\shell\HammerPDF.CreatePdf" Value="Create PDF with HammerPDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpg\shell\HammerPDF.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpg\shell\HammerPDF.CreatePdf\command" Value="&quot;[#HammerPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpeg\shell\HammerPDF.CreatePdf" Value="Create PDF with HammerPDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpeg\shell\HammerPDF.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpeg\shell\HammerPDF.CreatePdf\command" Value="&quot;[#HammerPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.tif\shell\HammerPDF.CreatePdf" Value="Create PDF with HammerPDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.tif\shell\HammerPDF.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.tif\shell\HammerPDF.CreatePdf\command" Value="&quot;[#HammerPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.tiff\shell\HammerPDF.CreatePdf" Value="Create PDF with HammerPDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.tiff\shell\HammerPDF.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.tiff\shell\HammerPDF.CreatePdf\command" Value="&quot;[#HammerPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.gif\shell\HammerPDF.CreatePdf" Value="Create PDF with HammerPDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.gif\shell\HammerPDF.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.gif\shell\HammerPDF.CreatePdf\command" Value="&quot;[#HammerPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.bmp\shell\HammerPDF.CreatePdf" Value="Create PDF with HammerPDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.bmp\shell\HammerPDF.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.bmp\shell\HammerPDF.CreatePdf\command" Value="&quot;[#HammerPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jp2\shell\HammerPDF.CreatePdf" Value="Create PDF with HammerPDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jp2\shell\HammerPDF.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jp2\shell\HammerPDF.CreatePdf\command" Value="&quot;[#HammerPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.j2k\shell\HammerPDF.CreatePdf" Value="Create PDF with HammerPDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.j2k\shell\HammerPDF.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.j2k\shell\HammerPDF.CreatePdf\command" Value="&quot;[#HammerPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpx\shell\HammerPDF.CreatePdf" Value="Create PDF with HammerPDF…" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpx\shell\HammerPDF.CreatePdf" Name="MultiSelectModel" Value="Single" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\SystemFileAssociations\.jpx\shell\HammerPDF.CreatePdf\command" Value="&quot;[#HammerPdfExe]&quot; --create-images &quot;%1&quot;" Type="string" />
+      </Component>
+
+      <!-- Companion CLI and 32-bit TWAIN scanner bridge discovered next to HammerPDF.exe -->
+      <Component Id="HammerPdfCli" Guid="D3BB3316-BA7F-406B-96EC-39D181284588">
+        <File Id="HammerPdfCliExe" Source="$(var.BinDir)\hammerpdf-cli.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="HammerPdfTwain32" Guid="6E639B06-DC36-4F17-BFF8-09F2B0191632">
+        <File Id="HammerPdfTwain32Exe" Source="$(var.BinDir)\hammerpdf-twain32.exe" KeyPath="yes" />
+      </Component>
+
+      <!-- Licensing, attribution, and privacy compliance documents -->
+      <Component Id="HammerPdfDocumentIconLicense">
+        <File Id="HammerPdfDocumentIconLicenseFile" Source="$(var.BinDir)\LICENSE-document.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="HammerPdfMitLicense">
+        <File Id="HammerPdfMitLicenseFile" Source="$(var.BinDir)\LICENSE-MIT" KeyPath="yes" />
+      </Component>
+      <Component Id="HammerPdfApacheLicense">
+        <File Id="HammerPdfApacheLicenseFile" Source="$(var.BinDir)\LICENSE-APACHE" KeyPath="yes" />
+      </Component>
+      <Component Id="HammerPdfNotice">
+        <File Id="HammerPdfNoticeFile" Source="$(var.BinDir)\NOTICE" KeyPath="yes" />
+      </Component>
+      <Component Id="HammerPdfAttributionToml">
+        <File Id="HammerPdfAttributionTomlFile" Source="$(var.BinDir)\ATTRIBUTION.toml" KeyPath="yes" />
+      </Component>
+      <Component Id="HammerPdfAttributionMd">
+        <File Id="HammerPdfAttributionMdFile" Source="$(var.BinDir)\ATTRIBUTION.md" KeyPath="yes" />
+      </Component>
+      <Component Id="HammerPdfPrivacyMd">
+        <File Id="HammerPdfPrivacyMdFile" Source="$(var.BinDir)\PRIVACY.md" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- Offline Thai PaddleOCR ONNX models + optional English ocrs models + licences/ATTRIBUTION.txt -->
+    <ComponentGroup Id="HammerPdfModels" Directory="ModelsFolder">
+      <Files Include="$(var.ModelsDir)\**" />
+    </ComponentGroup>
+
+    <!-- SIL OFL 1.1 Thai font bundle + manifest.txt + OFL-*.txt notices -->
+    <ComponentGroup Id="HammerPdfFonts" Directory="FontsFolder">
+      <Files Include="$(var.FontsDir)\**" />
+    </ComponentGroup>
+  </Fragment>
+</Wix>

@@ -237,7 +237,7 @@ pub(crate) fn keep_asking_while_probing(ctx: &egui::Context) {
 }
 
 /// Every engine the dialog offers, in its order.
-const ENGINES: [EngineChoice; 3] = [EngineChoice::Auto, EngineChoice::Ocrs, EngineChoice::Tesseract];
+const ENGINES: [EngineChoice; 4] = [EngineChoice::Auto, EngineChoice::Ocrs, EngineChoice::PaddleThai, EngineChoice::Tesseract];
 
 /// The resolutions "Downsample to" offers.
 const DPI_CHOICES: [u32; 4] = [600, 300, 150, 72];
@@ -262,17 +262,31 @@ fn page_range_of(d: &OcrDraft, count: usize) -> PageRange {
     PageRange { scope, from: d.from.clamp(1, to), to: Some(to), ..PageRange::default() }
 }
 
-/// Why `engine` cannot run, in the interface's language: the built-in engine's missing models get
-/// the notice users know; Tesseract's reasons are catalog keys of their own.
-fn engine_unavailable_text(engine: EngineChoice) -> Option<String> {
-    let why = pdfcraft_engine::ocr::engine_unavailable_reason(engine)?;
-    Some(match engine {
-        EngineChoice::Tesseract => crate::i18n::t(&why).to_string(),
-        _ => tl!(
+fn format_unavailable_text(engine: EngineChoice, language: &str, why: &str) -> String {
+    let thai_lang = matches!(language.trim().to_ascii_lowercase().as_str(), "th" | "th+en");
+    match engine {
+        EngineChoice::Tesseract => crate::i18n::t(why).to_string(),
+        EngineChoice::PaddleThai => tl!(
+            "Offline Thai text recognition models aren't installed: check the models folder, or set PDFCRAFT_MODELS to the folder that holds them."
+        )
+        .to_string(),
+        EngineChoice::Ocrs | EngineChoice::Auto if thai_lang => tl!(
+            "Offline Thai text recognition models aren't installed: check the models folder, or set PDFCRAFT_MODELS to the folder that holds them."
+        )
+        .to_string(),
+        EngineChoice::Ocrs | EngineChoice::Auto => tl!(
             "Text recognition isn't installed: its model files are missing. Reinstall PdfCraft, or set PDFCRAFT_MODELS to the folder that holds them."
         )
         .to_string(),
-    })
+    }
+}
+
+/// Why `engine` cannot run for `language`, in the interface's language: the built-in English
+/// engine's missing models get the notice users know; Thai gets Thai-specific wording;
+/// Tesseract's reasons are catalog keys of their own.
+fn engine_unavailable_text(engine: EngineChoice, language: &str) -> Option<String> {
+    let why = pdfcraft_engine::ocr::engine_unavailable_reason_for(engine, language)?;
+    Some(format_unavailable_text(engine, language, &why))
 }
 
 /// The values the Recognize Text dialog opens with: the draft's choices, the pages as a range.
@@ -350,13 +364,15 @@ fn draft_from(d: &mut OcrDraft, fields: &DialogFields, count: usize) {
 /// `current` (1-based): the pages, the settings, the skip options and the output folder, with the
 /// engine notice under them and OK off while the chosen engine cannot run.
 fn recognize_dialog(fields: &mut DialogFields, count: usize, current: usize) -> ParamDialog<'_> {
+    let language = fields.text("language").unwrap_or("en").to_string();
     let engine = EngineChoice::parse(fields.text("engine").unwrap_or_default());
-    let reason = engine_unavailable_text(engine);
+    let reason = engine_unavailable_text(engine, &language);
 
     let languages = LANGUAGES.iter().map(|(code, name)| ((*code).to_string(), tl!(*name).into())).collect();
     let engine_names = |choice: EngineChoice| match choice {
         EngineChoice::Auto => tl!("Automatic"),
         EngineChoice::Ocrs => tl!("Built-in"),
+        EngineChoice::PaddleThai => tl!("Built-in (Thai)"),
         EngineChoice::Tesseract => tl!("Tesseract"),
     };
     let mut engine_row = Param::new(
@@ -366,7 +382,7 @@ fn recognize_dialog(fields: &mut DialogFields, count: usize, current: usize) -> 
     )
     .option_description(EngineChoice::Auto.name(), tl!("Both engines, combined as the Strategy says"));
     for choice in ENGINES {
-        if let Some(why) = engine_unavailable_text(choice) {
+        if let Some(why) = engine_unavailable_text(choice, &language) {
             engine_row = engine_row.disabled_option(choice.name(), why);
         }
     }
@@ -454,13 +470,13 @@ fn recognize_dialog(fields: &mut DialogFields, count: usize, current: usize) -> 
 
     // The web build has no model files: it downloads the models the first time they're needed.
     #[cfg(target_arch = "wasm32")]
-    let download_notice =
-        (engine != EngineChoice::Tesseract && pdfcraft_engine::ocr::engine_unavailable_reason(EngineChoice::Ocrs).is_some()).then(|| {
-            match crate::ocr_web::state() {
-                crate::ocr_web::State::Failed(e) => crate::i18n::fmt(tl!("Couldn't download the text recognition models: {e}"), &[("e", &e)]),
-                _ => tl!("Downloading the text recognition models…").to_string(),
-            }
-        });
+    let download_notice = (!matches!(engine, EngineChoice::Tesseract | EngineChoice::PaddleThai)
+        && !matches!(language.trim().to_ascii_lowercase().as_str(), "th" | "th+en")
+        && pdfcraft_engine::ocr::engine_unavailable_reason(EngineChoice::Ocrs).is_some())
+    .then(|| match crate::ocr_web::state() {
+        crate::ocr_web::State::Failed(e) => crate::i18n::fmt(tl!("Couldn't download the text recognition models: {e}"), &[("e", &e)]),
+        _ => tl!("Downloading the text recognition models…").to_string(),
+    });
     #[cfg(not(target_arch = "wasm32"))]
     let download_notice: Option<String> = None;
 
@@ -512,7 +528,9 @@ impl PdfCraftApp {
         #[cfg(target_arch = "wasm32")]
         if let Some(open) = self.dialogs.get_by_id::<HostedParamDialog>(dialog_id) {
             let engine = EngineChoice::parse(open.fields().text("engine").unwrap_or_default());
-            if engine != EngineChoice::Tesseract
+            let language = open.fields().text("language").unwrap_or("en");
+            if !matches!(engine, EngineChoice::Tesseract | EngineChoice::PaddleThai)
+                && !matches!(language.trim().to_ascii_lowercase().as_str(), "th" | "th+en")
                 && pdfcraft_engine::ocr::engine_unavailable_reason(EngineChoice::Ocrs).is_some()
                 && crate::ocr_web::state() == crate::ocr_web::State::NotStarted
             {
@@ -545,7 +563,7 @@ impl PdfCraftApp {
             return Err(why);
         }
         #[cfg(target_arch = "wasm32")]
-        if self.web_models_missing(self.ocr_draft.engine) {
+        if self.web_models_missing(self.ocr_draft.engine, &self.ocr_draft.language) {
             return Err(tl!("Downloading the text recognition models…").to_string());
         }
         let d = &self.ocr_draft;
@@ -572,7 +590,7 @@ impl PdfCraftApp {
         let Some(scan) = self.scan_to_read() else { return };
         // the engine this run will use, not always the built-in one
         let mut settings = self.ocr_draft.settings();
-        if pdfcraft_engine::ocr::engine_unavailable_reason(settings.engine).is_some() {
+        if pdfcraft_engine::ocr::engine_unavailable_reason_for(settings.engine, &settings.language).is_some() {
             self.await_ocr_models(&scan);
             return;
         }
@@ -783,7 +801,7 @@ impl PdfCraftApp {
         #[cfg(target_arch = "wasm32")]
         {
             // The files wait for the models rather than having to be chosen again.
-            if self.web_models_missing(settings.engine) {
+            if self.web_models_missing(settings.engine, &settings.language) {
                 self.ocr_web_waiting = Some((files, settings));
                 return;
             }
@@ -819,7 +837,7 @@ impl PdfCraftApp {
     #[cfg(target_arch = "wasm32")]
     fn start_waiting_web_batch(&mut self) {
         let Some((_, settings)) = &self.ocr_web_waiting else { return };
-        if pdfcraft_engine::ocr::engine_unavailable_reason(settings.engine).is_none() {
+        if pdfcraft_engine::ocr::engine_unavailable_reason_for(settings.engine, &settings.language).is_none() {
             if let Some((files, settings)) = self.ocr_web_waiting.take() {
                 self.start_web_batch(files, settings);
             }
@@ -890,8 +908,8 @@ impl PdfCraftApp {
     /// The web build downloads the models the first time they're needed: while `engine` can't
     /// run for want of them, start (or retry) the download, say so and return `true`.
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn web_models_missing(&mut self, engine: EngineChoice) -> bool {
-        if pdfcraft_engine::ocr::engine_unavailable_reason(engine).is_none() {
+    pub(crate) fn web_models_missing(&mut self, engine: EngineChoice, language: &str) -> bool {
+        if pdfcraft_engine::ocr::engine_unavailable_reason_for(engine, language).is_none() {
             return false;
         }
         if crate::ocr_web::state() != crate::ocr_web::State::Loading {
@@ -1625,5 +1643,35 @@ mod tests {
         assert_eq!(app.session.get(id).unwrap().can_undo(), None, "no invisible layer was written");
         assert!(app.ocr_verify.open, "the review opens, to accept as an editable document");
         assert_eq!(app.ocr_verify.phase, crate::workflows::ocr_verify::Phase::ReviewReady);
+    }
+
+    #[test]
+    fn unavailable_text_names_thai_models_without_claiming_all_ocr_missing() {
+        let thai_engine_msg = format_unavailable_text(EngineChoice::PaddleThai, "en", "missing");
+        assert!(thai_engine_msg.contains("Thai"), "{thai_engine_msg}");
+        assert!(!thai_engine_msg.contains("PdfCraft"), "{thai_engine_msg}");
+
+        let thai_builtin_msg = format_unavailable_text(EngineChoice::Ocrs, "th+en", "missing");
+        assert!(thai_builtin_msg.contains("Thai"), "{thai_builtin_msg}");
+        assert!(!thai_builtin_msg.contains("PdfCraft"), "{thai_builtin_msg}");
+
+        let thai_auto_msg = format_unavailable_text(EngineChoice::Auto, "th", "missing");
+        assert!(thai_auto_msg.contains("Thai"), "{thai_auto_msg}");
+        assert!(!thai_auto_msg.contains("PdfCraft"), "{thai_auto_msg}");
+    }
+
+    #[test]
+    fn recognize_dialog_enables_thai_builtin_when_thai_models_exist() {
+        if !pdfcraft_engine::ocr::thai_available() {
+            return;
+        }
+        let mut fields = DialogFields::new();
+        fields.set("language", "th".to_string());
+        fields.set("engine", EngineChoice::Ocrs.name().to_string());
+        let _dialog = recognize_dialog(&mut fields, 1, 1);
+        assert_eq!(engine_unavailable_text(EngineChoice::Ocrs, "th"), None);
+        assert_eq!(engine_unavailable_text(EngineChoice::Ocrs, "th+en"), None);
+        assert_eq!(engine_unavailable_text(EngineChoice::Auto, "th"), None);
+        assert_eq!(engine_unavailable_text(EngineChoice::PaddleThai, "th"), None);
     }
 }

@@ -49,6 +49,8 @@ pub enum EditError {
     Edit(#[from] pdfcraft_edit::EditError),
     #[error("{0}")]
     Create(#[from] pdfcraft_create::CreateError),
+    #[error("{0}")]
+    Scan(#[from] pdfcraft_scan::ScanError),
     #[error("the edited document could not be written: {0}")]
     Write(String),
     #[error("the edited document could not be reopened: {0}")]

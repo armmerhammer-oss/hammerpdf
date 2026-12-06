@@ -694,3 +694,21 @@ fn date_languages_are_the_interface_languages() {
 fn properties_stale_notice_is_in_translation_scan() {
     assert!(ui_literals().contains("The document changed. Reopen Document Properties to edit the current version."));
 }
+
+#[test]
+fn initial_language_preference_detects_thai_locale_unless_saved() {
+    assert_eq!(default_language_for_locale("th-TH"), "th");
+    assert_eq!(default_language_for_locale("TH_TH.UTF-8"), "th");
+    assert_eq!(default_language_for_locale("en-US"), "en");
+    assert_eq!(default_language_for_locale(""), "en");
+
+    assert_eq!(resolve_initial_language(None, Some("th-TH")), "th");
+    assert_eq!(resolve_initial_language(None, Some("ja-JP")), "en");
+    assert_eq!(resolve_initial_language(None, None), "en");
+
+    let mut app = crate::PdfCraftApp::for_unit_tests();
+    app.apply_initial_language_preference(None, Some("th-TH"));
+    assert_eq!(app.language, "th");
+    app.apply_initial_language_preference(Some("en"), Some("th-TH"));
+    assert_eq!(app.language, "en");
+}

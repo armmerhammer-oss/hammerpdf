@@ -491,6 +491,7 @@ impl PdfCraftApp {
             "space-audit" => self.open_properties(ctx, PropsTab::SpaceAudit),
             "shortcuts" => self.open_shortcuts(ctx),
             "split" => self.open_split(ctx, false),
+            "scan" => self.open_scan_dialog(Some(ctx)),
             "protect" => self.open_protect(),
             "page-boxes" => self.open_page_boxes(ctx, false),
             "header-footer" => self.open_marks(ctx, MarkKind::HeaderFooter, false),

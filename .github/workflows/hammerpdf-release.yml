@@ -1,0 +1,292 @@
+name: HammerPDF Windows Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional version override (leave empty to use Cargo.toml)"
+        type: string
+        default: ""
+      publish_release:
+        description: "Create/update a GitHub Release on workflow_dispatch (tag pushes always publish)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: hammerpdf-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  windows-x64:
+    name: Build & Package Windows x64 (MSI + Portable)
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@v2
+        with:
+          egress-policy: audit
+
+      - name: Checkout HammerPDF
+        uses: actions/checkout@v4
+        with:
+          path: hammerpdf
+          persist-credentials: false
+
+      - name: Set up Rust toolchains (x64 + x86 TWAIN32)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
+
+      - name: Cache Cargo registry and target artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            hammerpdf
+            hammerpdf/tools/hammerpdf-twain32
+
+      - name: Checkout storytold/craft-i18n at pinned revision
+        shell: pwsh
+        run: |
+          $rev = (Get-Content -Raw -LiteralPath hammerpdf/craft-i18n.rev).Trim()
+          if (-not $rev) { throw 'craft-i18n.rev is empty' }
+          git clone --filter=blob:none https://github.com/storytold/craft-i18n.git craft-i18n
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to clone storytold/craft-i18n' }
+          git -C craft-i18n checkout $rev
+          if ($LASTEXITCODE -ne 0) { throw "Failed to checkout craft-i18n at $rev" }
+
+      - name: Fetch and verify Thai font bundle (SIL OFL 1.1)
+        shell: pwsh
+        working-directory: hammerpdf
+        run: |
+          if (-not (Test-Path -LiteralPath 'fonts/manifest.txt' -PathType Leaf)) {
+            throw 'Missing fonts/manifest.txt'
+          }
+          $expected = @{}
+          foreach ($line in Get-Content -LiteralPath 'fonts/manifest.txt') {
+            $trimmed = $line.Trim()
+            if (-not $trimmed -or $trimmed.StartsWith('#')) { continue }
+            $parts = $trimmed -split '\s*\|\s*'
+            if ($parts.Count -lt 7) { throw "Malformed manifest line: $trimmed" }
+            $expected[$parts[2]] = $parts[6].ToLowerInvariant()
+          }
+          if ($expected.Count -ne 6) { throw "Expected 6 fonts in fonts/manifest.txt, got $($expected.Count)" }
+
+          $needsNoto = -not (Test-Path -LiteralPath 'fonts/NotoSansThai-Regular.ttf') -or -not (Test-Path -LiteralPath 'fonts/NotoSansThai-Bold.ttf')
+          if ($needsNoto) {
+            $notoZip = Join-Path $env:RUNNER_TEMP 'NotoSansThai-v2.002.zip'
+            $notoDir = Join-Path $env:RUNNER_TEMP 'NotoSansThai-v2.002'
+            Invoke-WebRequest -Uri 'https://github.com/notofonts/thai/releases/download/NotoSansThai-v2.002/NotoSansThai-v2.002.zip' -OutFile $notoZip
+            Remove-Item -LiteralPath $notoDir -Recurse -Force -ErrorAction SilentlyContinue
+            Expand-Archive -LiteralPath $notoZip -DestinationPath $notoDir -Force
+            foreach ($name in @('NotoSansThai-Regular.ttf', 'NotoSansThai-Bold.ttf')) {
+              $found = Get-ChildItem -Path $notoDir -Recurse -Filter $name -File | Where-Object {
+                (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -eq $expected[$name]
+              } | Select-Object -First 1
+              if (-not $found) { throw "Could not locate hash-verified $name in NotoSansThai-v2.002.zip" }
+              Copy-Item -LiteralPath $found.FullName -Destination (Join-Path 'fonts' $name) -Force
+            }
+          }
+
+          $googleBase = 'https://raw.githubusercontent.com/google/fonts/9710da1eacb3be272583c3224dcb70f9da6eadbb/ofl'
+          foreach ($pair in @(
+            @('Sarabun-Regular.ttf', 'sarabun'),
+            @('Sarabun-Bold.ttf', 'sarabun'),
+            @('IBMPlexSansThai-Regular.ttf', 'ibmplexsansthai'),
+            @('IBMPlexSansThai-Bold.ttf', 'ibmplexsansthai')
+          )) {
+            $file = $pair[0]
+            $folder = $pair[1]
+            $dest = Join-Path 'fonts' $file
+            if (-not (Test-Path -LiteralPath $dest -PathType Leaf)) {
+              Invoke-WebRequest -Uri "$googleBase/$folder/$file" -OutFile $dest
+            }
+          }
+
+          foreach ($kv in $expected.GetEnumerator()) {
+            $dest = Join-Path 'fonts' $kv.Key
+            if (-not (Test-Path -LiteralPath $dest -PathType Leaf)) {
+              throw "Missing font file after fetch: $dest"
+            }
+            $actual = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $kv.Value) {
+              throw "SHA-256 mismatch for $($kv.Key): expected $($kv.Value), got $actual"
+            }
+          }
+          Write-Output "CRAFT_FONTS_DIR=fonts verified (6/6 SIL OFL 1.1 TTFs match manifest SHA-256)."
+
+      - name: Fetch and SHA-256 verify Thai OCR models
+        shell: pwsh
+        working-directory: hammerpdf
+        run: |
+          cargo xtask models-thai
+          if ($LASTEXITCODE -ne 0) { throw 'cargo xtask models-thai failed' }
+
+      - name: Install WiX Toolset v5
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to install WiX Toolset v5.0.2' }
+          wix --version
+
+      - name: Resolve build metadata and verify clean build environment
+        id: meta
+        shell: pwsh
+        working-directory: hammerpdf
+        run: |
+          ./packaging/windows/hammerpdf-sign.ps1 -CheckBuildEnvironment
+          if ($LASTEXITCODE -ne 0) { throw 'Build environment leaked signing secrets' }
+          $ver = '${{ inputs.version }}'
+          if (-not $ver -and $env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -match '^v(.+)$') {
+            $ver = $Matches[1]
+          }
+          if (-not $ver) {
+            $inPkg = $false
+            foreach ($line in Get-Content -LiteralPath Cargo.toml) {
+              if ($line -match '^\s*\[') { $inPkg = ($line.Trim() -eq '[workspace.package]'); continue }
+              if ($inPkg -and $line -match '^\s*version\s*=\s*"([^"]+)"') { $ver = $Matches[1]; break }
+            }
+          }
+          if (-not $ver) { throw 'Could not determine HammerPDF version' }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$env:GITHUB_REF_NAME" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Output "Building HammerPDF version $ver"
+
+      - name: Build release binaries and portable bundle (cargo xtask package-win)
+        shell: pwsh
+        working-directory: hammerpdf
+        env:
+          CRAFT_I18N_DIR: ../craft-i18n
+          CRAFT_FONTS_DIR: fonts
+          PDFCRAFT_VERSION: ${{ steps.meta.outputs.version }}
+          HAMMERPDF_VERSION: ${{ steps.meta.outputs.version }}
+          HAMMERPDF_SPONSOR_URL: ${{ vars.HAMMERPDF_SPONSOR_URL }}
+          HAMMERPDF_SPONSOR_PUBKEY: ${{ vars.HAMMERPDF_SPONSOR_PUBKEY }}
+        run: |
+          cargo xtask package-win --jobs 2
+          if ($LASTEXITCODE -ne 0) { throw 'cargo xtask package-win failed' }
+
+      - name: Package MSI and stage SignPath artifacts
+        shell: pwsh
+        working-directory: hammerpdf
+        env:
+          HAMMERPDF_VERSION: ${{ steps.meta.outputs.version }}
+          PDFCRAFT_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          ./packaging/windows/hammerpdf-package.ps1 `
+            -Arch x64 `
+            -SkipBuild `
+            -Dist dist/release `
+            -SignPathStagingDir dist/signpath-unsigned
+          if ($LASTEXITCODE -ne 0) { throw 'hammerpdf-package.ps1 failed' }
+
+      - name: Upload unsigned artifacts for SignPath submission
+        id: upload_unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: hammerpdf-windows-x64-unsigned-${{ steps.meta.outputs.version }}
+          path: hammerpdf/dist/signpath-unsigned
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Check SignPath configuration
+        id: signpath_check
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+        run: |
+          $ready = [bool]($env:SIGNPATH_API_TOKEN -and $env:SIGNPATH_ORGANIZATION_ID -and $env:SIGNPATH_PROJECT_SLUG)
+          "configured=$($ready.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Notice when SignPath secret is not yet configured
+        if: ${{ steps.signpath_check.outputs.configured == 'false' }}
+        shell: pwsh
+        run: |
+          Write-Output "::notice::SIGNPATH_API_TOKEN is not configured; skipping code signing and keeping unsigned MSI + portable ZIP (expected for the initial v1.0.0 release required to apply for SignPath Foundation)."
+
+      - name: Submit signing request to SignPath Foundation
+        if: ${{ steps.signpath_check.outputs.configured == 'true' }}
+        uses: SignPath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload_unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: hammerpdf/dist/signed
+
+      - name: Finalize signed release artifacts and checksums
+        if: ${{ steps.signpath_check.outputs.configured == 'true' }}
+        shell: pwsh
+        working-directory: hammerpdf
+        env:
+          HAMMERPDF_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          $signedDir = 'dist/signed'
+          $bundleDir = 'dist/HammerPDF-win-x64'
+          $distDir = 'dist/release'
+          if (-not (Test-Path -LiteralPath $signedDir)) {
+            throw 'SignPath output directory dist/signed was not created'
+          }
+          foreach ($exe in @('HammerPDF.exe', 'hammerpdf-cli.exe', 'hammerpdf-twain32.exe')) {
+            $signedExe = Get-ChildItem -Path $signedDir -Recurse -Filter $exe | Select-Object -First 1
+            if (-not $signedExe) { throw "Signed binary missing from SignPath output: $exe" }
+            $sig = Get-AuthenticodeSignature -LiteralPath $signedExe.FullName
+            if ([string]$sig.Status -cne 'Valid') { throw "Invalid Authenticode signature on $($signedExe.FullName): $($sig.Status)" }
+            Copy-Item -LiteralPath $signedExe.FullName -Destination (Join-Path $bundleDir $exe) -Force
+          }
+
+          $msiName = "HammerPDF-$($env:HAMMERPDF_VERSION)-windows-x64.msi"
+          $signedMsi = Get-ChildItem -Path $signedDir -Recurse -Filter '*.msi' | Select-Object -First 1
+          if (-not $signedMsi) { throw 'Signed MSI missing from SignPath output' }
+          $msiSig = Get-AuthenticodeSignature -LiteralPath $signedMsi.FullName
+          if ([string]$msiSig.Status -cne 'Valid') { throw "Invalid Authenticode signature on $($signedMsi.FullName): $($msiSig.Status)" }
+          Copy-Item -LiteralPath $signedMsi.FullName -Destination (Join-Path $distDir $msiName) -Force
+
+          $zipOut = Join-Path $distDir "HammerPDF-$($env:HAMMERPDF_VERSION)-windows-x64-portable.zip"
+          Remove-Item -LiteralPath $zipOut -Force -ErrorAction SilentlyContinue
+          Compress-Archive -Path $bundleDir -DestinationPath $zipOut -CompressionLevel Optimal
+
+          $lines = New-Object System.Collections.Generic.List[string]
+          foreach ($file in @((Join-Path $distDir $msiName), $zipOut)) {
+            $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines.Add("$hash  $(Split-Path -Leaf $file)")
+          }
+          [System.IO.File]::WriteAllLines((Join-Path $distDir 'SHA256SUMS.txt'), $lines.ToArray(), [System.Text.UTF8Encoding]::new($false))
+          Write-Output 'Signed MSI and portable ZIP finalized with SHA256SUMS.txt'
+
+      - name: Upload final release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hammerpdf-windows-x64-${{ steps.meta.outputs.version }}
+          path: hammerpdf/dist/release
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.publish_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          name: HammerPDF ${{ steps.meta.outputs.version }}
+          draft: false
+          prerelease: ${{ contains(steps.meta.outputs.version, '-') }}
+          generate_release_notes: true
+          files: |
+            hammerpdf/dist/release/HammerPDF-*.msi
+            hammerpdf/dist/release/HammerPDF-*-portable.zip
+            hammerpdf/dist/release/SHA256SUMS.txt

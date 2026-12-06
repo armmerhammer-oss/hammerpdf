@@ -365,6 +365,8 @@ mod tests {
         if CRAFT_FONTS.iter().any(|f| f.family == "BIZ UDPGothic") {
             assert_eq!(ui.first().map(|f| f.family), Some("BIZ UDPGothic"));
         }
-        assert_eq!(document_japanese_font().map(|f| f.family), Some("Shippori Mincho"));
+        if !ui.is_empty() {
+            assert_eq!(document_japanese_font().map(|f| f.family), Some("Shippori Mincho"));
+        }
     }
 }

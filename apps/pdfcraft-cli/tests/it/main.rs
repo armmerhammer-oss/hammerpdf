@@ -18,6 +18,7 @@ mod render;
 mod root_arguments;
 mod run_report;
 mod run_root;
+mod scan;
 mod split;
 mod stderr;
 mod stdout;

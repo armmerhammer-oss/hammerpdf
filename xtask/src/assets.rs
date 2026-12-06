@@ -364,10 +364,31 @@ pub fn models(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+/// `cargo xtask models-thai [DIR]`: fetch the PaddleOCR Thai ONNX models and dictionary
+/// (`kind = "model-thai"`) into `models/` (binary `.onnx` files are git-ignored), verified by
+/// SHA-256, along with `<file>.LICENCE.txt` and `ATTRIBUTION.txt`.
+pub fn models_thai(args: &[String]) -> Result<()> {
+    let root = root();
+    let m = load(&root)?;
+    let dir = args.first().map(PathBuf::from).unwrap_or_else(|| root.join("models"));
+    for p in fetch_all(&m, &dir, "model-thai")? {
+        println!("models-thai: {}", p.display());
+    }
+    std::fs::write(
+        dir.join("ATTRIBUTION.txt"),
+        models_attribution_for(&m, "model-thai", "HammerPDF's offline Thai OCR uses these Apache-2.0 models and dictionary, unmodified.\n"),
+    )?;
+    Ok(())
+}
+
 /// The credits shipped beside the models (their licences require attribution).
 fn models_attribution(m: &Manifest) -> String {
-    let mut s = String::from("PdfCraft's text recognition (Scan & OCR) uses these models, unmodified.\n");
-    for f in m.fetched.iter().filter(|f| f.kind == "model") {
+    models_attribution_for(m, "model", "PdfCraft's text recognition (Scan & OCR) uses these models, unmodified.\n")
+}
+
+fn models_attribution_for(m: &Manifest, kind: &str, header: &str) -> String {
+    let mut s = String::from(header);
+    for f in m.fetched.iter().filter(|f| f.kind == kind) {
         let _ = write!(
             s,
             "\n{}\n  {}\n  by {}\n  from {}\n  licence: {} ({}; full text in {}.LICENCE.txt)\n",
@@ -416,7 +437,7 @@ pub fn render_markdown(m: &Manifest) -> String {
         );
     }
     s.push_str(&format!(
-        "\n## Downloaded at build time ({})\n\nFonts are fetched by `cargo xtask demo-pdf` into `target/demo-fonts/`, OCR models by `cargo xtask models` into `assets/models/`; each is verified by SHA-256 and never committed.\n\n| File | Title | Author | Licence | Source | Used for |\n|---|---|---|---|---|---|\n",
+        "\n## Downloaded at build time ({})\n\nFonts are fetched by `cargo xtask demo-pdf` into `target/demo-fonts/`, OCR models by `cargo xtask models` into `assets/models/` and `cargo xtask models-thai` into `models/`; each is verified by SHA-256 and never committed.\n\n| File | Title | Author | Licence | Source | Used for |\n|---|---|---|---|---|---|\n",
         m.fetched.len()
     ));
     for f in &m.fetched {

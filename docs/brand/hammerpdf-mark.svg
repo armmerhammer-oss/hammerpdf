@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="HammerPDF">
+  <title>HammerPDF</title>
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="#1E293B"/>
+  <path d="M 26 22 H 68 L 86 40 V 102 A 6 6 0 0 1 80 108 H 26 A 6 6 0 0 1 20 102 V 28 A 6 6 0 0 1 26 22 Z" fill="#F8FAFC"/>
+  <path d="M 68 22 V 36 A 4 4 0 0 0 72 40 H 86 Z" fill="#CBD5E1"/>
+  <rect x="30" y="38" width="28" height="8" rx="2" fill="#DC2626"/>
+  <rect x="30" y="54" width="42" height="5" rx="2.5" fill="#94A3B8"/>
+  <rect x="30" y="66" width="36" height="5" rx="2.5" fill="#94A3B8"/>
+  <rect x="30" y="78" width="28" height="5" rx="2.5" fill="#94A3B8"/>
+  <rect x="30" y="90" width="22" height="5" rx="2.5" fill="#94A3B8"/>
+  <path d="M 80 54 L 113 87 A 5.5 5.5 0 0 1 105 95 L 72 62 Z" fill="#F59E0B" stroke="#1E293B" stroke-width="4" stroke-linejoin="round"/>
+  <polygon points="49,62 80,31 95,46 64,77" fill="#DC2626" stroke="#1E293B" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="49,62 80,31 88,39 57,70" fill="#EF4444"/>
+</svg>

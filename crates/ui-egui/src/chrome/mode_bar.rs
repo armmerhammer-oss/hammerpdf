@@ -71,6 +71,7 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 }
                 // Production puts the search first and the document buttons at the right edge.
                 if document_buttons {
+                    IconButton::command(IconId::new("scan"), "create.scan").show(ui);
                     IconButton::command(IconId::new("info"), "file.properties").show(ui);
                     IconButton::command(IconId::new("save"), "file.save").show(ui);
                     IconButton::command(IconId::new("printer"), "print.dialog").show(ui);

@@ -1553,7 +1553,7 @@ pub fn tools() -> Vec<ToolDef> {
                     "pages": pages("to recognise (default: all)"),
                     "dpi": { "type": "number", "minimum": 72, "maximum": 600, "description": "Resolution pages are read at (default 300; a scanned page is read at most at its own resolution)." },
                     "language": { "type": "string", "enum": language_enum(), "description": "Document language (default en)." },
-                    "engine": { "type": "string", "enum": ["auto", "ocrs", "tesseract"], "description": "Which engine reads the pages (default ocrs). auto: ocrs first and tesseract as the second engine, combined by strategy (only the engines that can run take part)." },
+                    "engine": { "type": "string", "enum": ["auto", "ocrs", "paddle-thai", "tesseract"], "description": "Which engine reads the pages (default ocrs; th/th+en uses paddle-thai automatically). auto: built-in engine first and tesseract as the second engine, combined by strategy (only the engines that can run take part)." },
                     "strategy": { "type": "string", "enum": ["primary", "confidence", "rover"], "description": "How two engines' readings combine: primary = the first engine alone; confidence = the second engine joins when the first reading's mean confidence is under 70 or unknown; rover = both always read, merged. Default: confidence with engine auto, primary otherwise." },
                     "output_mode": { "type": "string", "enum": ["searchable", "editable"], "description": "searchable (default): invisible text over the pages of the open document. editable: a NEW <document>_ocr-style file of visible text written to out; the source is not touched." },
                     "out": { "type": "string", "description": "Where the editable output is written (required with output_mode editable; a new file: never the source path, never an existing file)." },
@@ -1578,7 +1578,7 @@ pub fn tools() -> Vec<ToolDef> {
                     "pages": pages("to read (default: all)"),
                     "dpi": { "type": "number", "minimum": 72, "maximum": 600 },
                     "language": { "type": "string", "enum": language_enum() },
-                    "engine": { "type": "string", "enum": ["auto", "ocrs", "tesseract"] },
+                    "engine": { "type": "string", "enum": ["auto", "ocrs", "paddle-thai", "tesseract"] },
                     "strategy": { "type": "string", "enum": ["primary", "confidence", "rover"] },
                     "auto_rotate": { "type": "boolean" },
                     "deskew": { "type": "boolean" },
@@ -1605,7 +1605,7 @@ pub fn tools() -> Vec<ToolDef> {
                     "folder": { "type": "string" },
                     "dpi": { "type": "number", "minimum": 72, "maximum": 600 },
                     "language": { "type": "string", "enum": language_enum() },
-                    "engine": { "type": "string", "enum": ["auto", "ocrs", "tesseract"] },
+                    "engine": { "type": "string", "enum": ["auto", "ocrs", "paddle-thai", "tesseract"] },
                     "strategy": { "type": "string", "enum": ["primary", "confidence", "rover"] },
                     "skip_text_pages": { "type": "boolean", "description": "Leave pages that already contain text alone (default true)." },
                     "skip_text_files": { "type": "boolean", "description": "Leave whole files that already contain text alone (default false)." },
@@ -1682,6 +1682,28 @@ pub fn tools() -> Vec<ToolDef> {
                 "name": { "type": "string", "description": "Name for the new document (default derived from the source)." },
             }),
             &["from"],
+        )),
+        t(
+            "doc_scan",
+            "Scan documents",
+            "Discover WIA, TWAIN, or eSCL/AirPrint scanners (`action: \"list\"`) or acquire pages from a scanner into a new unsaved document (`action: \"scan\"`, or append them to an open `doc` as one undoable edit). Supports DPI, colour mode (`color`, `gray`, `bw`), paper source (`flatbed`, `adf`, `duplex`), paper size (`a4`, `letter`, `legal`, `auto`), optional `deskew`, optional `ocr` language (`en`, `th`, `th+en`), explicit `escl` host/URL, and optional `out` path.",
+        )
+        .cmd("create.scan")
+        .with(schema(
+            json!({
+                "action": { "type": "string", "enum": ["list", "scan"], "description": "`list` discovers scanners; `scan` acquires pages into a PDF." },
+                "device": { "type": "string", "description": "Scanner device id or name (required for `scan` unless `escl` is given)." },
+                "escl": { "type": "string", "description": "Optional explicit eSCL scanner hostname, IP, or base URL." },
+                "dpi": { "type": "integer", "minimum": 72, "maximum": 1200, "description": "Scan resolution in DPI (default 300)." },
+                "color": { "type": "string", "enum": ["color", "gray", "bw"], "description": "Colour mode (default color)." },
+                "source": { "type": "string", "enum": ["flatbed", "adf", "duplex"], "description": "Paper source (default flatbed)." },
+                "paper": { "type": "string", "enum": ["a4", "letter", "legal", "auto"], "description": "Paper size (default a4)." },
+                "deskew": { "type": "boolean", "description": "Deskew scanned page images before PDF assembly (default false)." },
+                "ocr": { "type": "string", "description": "Optional OCR language code (for example `en`, `th`, or `th+en`)." },
+                "doc": doc(),
+                "out": path_arg(),
+            }),
+            &["action"],
         )),
         t("doc_reduce", "Reduce file size", "Write a smaller copy of the document to `path` with Acrobat's Reduce File Size choices: colour and grey images above 225 ppi downsampled to 150 ppi and JPEG-compressed (medium quality), black-and-white images averaged down to 300 ppi above 450 ppi and each stored as CCITT Group 4 (or 1-bit Flate, once resampled or packed from more bits) whenever that is smaller, thumbnails dropped, identical fonts and images merged, unused objects dropped, compressed object streams. If the copy wouldn't be smaller, nothing is written and `written` is false. Images past what one run may decode stay as they are, counted in images_refused; streams it only stores with Flate past that stay LZW, uncounted. The open document is unchanged.")
             .cmd("optimize.reduce")

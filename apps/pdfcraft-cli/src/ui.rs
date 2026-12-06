@@ -14,7 +14,7 @@ use super::{CliError, stdout_line};
 /// One request to a running app's control channel (`pdfcraft --control PORT`).
 pub(crate) fn ui(args: &[String]) -> Result<(), CliError> {
     validate_options("ui", args, UI_OPTIONS)?;
-    let port = flag(args, "--control").ok_or("ui: missing --control PORT (start the app with `pdfcraft --control PORT`)")?;
+    let port = flag(args, "--control").ok_or("ui: missing --control PORT (start the app with `HammerPDF --control PORT`)")?;
     let port = control_port(port).map_err(|e| format!("ui: --control {port}: {e}"))?;
     let env = EnvNames::for_app("PDFCRAFT");
     let env_token = std::env::var(&env.token).ok().filter(|v| !v.trim().is_empty());

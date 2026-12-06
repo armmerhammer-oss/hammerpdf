@@ -1,0 +1,21 @@
+[package]
+name = "pdfcraft-scan"
+description = "GUI-agnostic document scanner abstraction, mock backend, and DPI-accurate PDF builder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+pdfcraft-cos = { workspace = true }
+pdfcraft-create = { workspace = true }
+pdfcraft-scan-wia = { workspace = true }
+craft-image-codecs = { workspace = true }
+craft-xml = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

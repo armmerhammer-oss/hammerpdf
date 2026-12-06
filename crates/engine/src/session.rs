@@ -29,7 +29,7 @@ pub struct Session {
     pub(crate) docs: Vec<Document>,
     pub(crate) next_id: u64,
     /// Seconds since the Unix epoch, injected so saves are deterministic in tests.
-    clock: Option<fn() -> i64>,
+    pub(crate) clock: Option<fn() -> i64>,
     /// Seconds to add to UTC for local time, read from whoever knows the zone (a browser, say).
     /// Separate from `clock` on purpose: `clock` alone is the test shortcut that takes the
     /// injected time AS local time and zeroes the zone, so injecting only it leaves either the

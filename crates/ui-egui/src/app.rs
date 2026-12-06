@@ -6,7 +6,7 @@ use super::{APP_INFO, PendingDestination, PendingOpen, UPDATE_APP, open_worker, 
 use super::{
     CommentClip, DocId, DocView, PdfCraftApp, PrintDraft, PropsTab, RedactPrefs, RedactSearchDraft, Session, a11y_ui, actions_ui, canvas, chrome,
     combine_ui, comments, content_ui, dialogs, edit_text_ui, export_ui, fill_sign, i18n, measure_ui, object_ui, ocr_ui, ocr_verify, panes, persist,
-    prepare, print_paper, print_ui, rename_ui, scan_clean_ui, scroll_speed, side_panels, sign_ui, stamps_ui, ui_scale, workflows,
+    prepare, print_paper, print_ui, rename_ui, scan_clean_ui, scroll_speed, side_panels, sign_ui, sponsor, stamps_ui, ui_scale, workflows,
 };
 
 use std::hash::Hash;
@@ -63,6 +63,7 @@ pub struct AppServices {
     intake: FileIntake,
     #[cfg(not(target_arch = "wasm32"))]
     watch: craft::platform::watch::FileWatch<DocId>,
+    sponsor_live: bool,
 }
 
 impl AppServices {
@@ -94,6 +95,7 @@ impl AppServices {
             intake,
             #[cfg(not(target_arch = "wasm32"))]
             watch: reload::document_watch(watch),
+            sponsor_live: false,
         }
     }
 
@@ -113,11 +115,15 @@ impl AppServices {
         {
             let clipboard = Clipboard::new(craft::platform::clipboard::SystemClipboard::new());
             let watch = craft::platform::watch::FileWatch::new(wake.clone());
-            Self::new(wake, clipboard, recovery::prepare_platform_recovery_dir(), None, intake, watch)
+            let mut services = Self::new(wake, clipboard, recovery::prepare_platform_recovery_dir(), None, intake, watch);
+            services.sponsor_live = true;
+            services
         }
         #[cfg(target_arch = "wasm32")]
         {
-            Self::new(wake, clipboard::web_clipboard(ctx), None, intake)
+            let mut services = Self::new(wake, clipboard::web_clipboard(ctx), None, intake);
+            services.sponsor_live = true;
+            services
         }
     }
 }
@@ -147,7 +153,7 @@ impl PdfCraftApp {
         let mark = if dirty { " •" } else { "" };
         let titled = |name: Option<String>| {
             name.or_else(|| self.combine_showing().then(|| tl!("Combine files").to_owned()))
-                .map_or_else(|| "PdfCraft".to_owned(), |name| format!("{name}{mark} — PdfCraft"))
+                .map_or_else(|| crate::brand::APP_NAME.to_owned(), |name| format!("{name}{mark} — {}", crate::brand::APP_NAME))
         };
         let title = titled(front.and_then(|i| crate::canvas::tab_label(self, i)));
         // The web page's title is what an embedding host reads to tell which file opened, so it
@@ -229,7 +235,17 @@ impl PdfCraftApp {
             intake,
             #[cfg(not(target_arch = "wasm32"))]
             watch,
+            sponsor_live,
         } = services;
+        let sponsor = if sponsor_live {
+            #[cfg(not(target_arch = "wasm32"))]
+            let cache = sponsor::default_cache_path();
+            #[cfg(target_arch = "wasm32")]
+            let cache = None;
+            sponsor::SponsorState::new(sponsor::SponsorConfig::compiled(), cache, wake.clone())
+        } else {
+            sponsor::SponsorState::offline_fallback()
+        };
         #[cfg(not(target_arch = "wasm32"))]
         let store = recovery_dir.and_then(|dir| match RecoveryStore::open(dir) {
             Ok(store) => Some(Arc::new(store)),
@@ -536,6 +552,7 @@ impl PdfCraftApp {
             pending_link: None,
             pending_window: None,
             pending_remote_link: None,
+            sponsor,
         }
     }
 
@@ -574,6 +591,9 @@ impl PdfCraftApp {
             let mut sizes = craft::theme::AppSizes::default();
             sizes.all.insert("typography.display.size".into(), craft::theme::SizeValue::Number(24.0));
             sizes.all.insert("typography.display.line_height".into(), craft::theme::SizeValue::Number(29.0));
+            // Leave room for the 28pt bottom sponsor bar at 900pt test/window height so three
+            // reduced-size page thumbnails still fit cleanly without altering relative sizing.
+            sizes.all.insert("size.thumb.card".into(), craft::theme::SizeValue::Number(150.0));
             Arc::new(sizes)
         });
         let lang = i18n::Lang::from_pref(&self.language);
@@ -860,6 +880,7 @@ impl PdfCraftApp {
         self.poll_ocr(ctx);
         self.poll_optimize();
         self.poll_scan_clean();
+        self.poll_scan_dialog(ctx);
         self.poll_action();
         // The OCR Verify screen's runs and re-reads may have finished while no frame was drawn.
         let verify = self.verify_jobs.counts();
@@ -873,6 +894,7 @@ impl PdfCraftApp {
         }
         self.reopen_returned_rename(ctx);
         self.settle_presign(ctx);
+        self.sponsor.poll();
         self.sync_titles(ctx);
     }
 
@@ -902,10 +924,28 @@ impl PdfCraftApp {
         // The accessible window takes the same name, so a screen reader (AT-SPI on Linux, UIA on
         // Windows) can tell it apart (#4614). egui builds the root node afresh every pass.
         ctx.accesskit_node_builder(egui::accesskit_root_id(), |root| root.set_label(self.window_title.as_str()));
+        // Render the compact bottom sponsor bar before `chrome::shell`, reserving its strip from
+        // the shell's layout rect when visible (automatically hidden in full screen / F11 / Read mode).
+        let shell_rect = if self.sponsor_bar_hidden() {
+            ui.available_rect_before_wrap()
+        } else {
+            let mut clicked_url = None;
+            let visuals = ui.visuals().clone();
+            let frame = egui::Frame::NONE.fill(visuals.panel_fill).inner_margin(egui::Margin::symmetric(10, 4));
+            egui::Panel::bottom("hammerpdf_sponsor_bar").exact_size(sponsor::BAR_HEIGHT).resizable(false).frame(frame).show(ui, |ui| {
+                clicked_url = sponsor::show_bar(ui, &self.sponsor, self.modal_open());
+            });
+            if let Some(url) = clicked_url {
+                self.open_url(&url);
+            }
+            ui.available_rect_before_wrap()
+        };
         // PLAN: assumed chrome::shell(&mut PdfCraftApp, &mut egui::Ui), the AppShell pass: menu bar, tab strip, mode bar, window edges and captions (pdf-chrome-w10).
         // The shell's body is the dock, whose document panel draws the page area or what takes its place
         // (`side_panels::document_view`).
-        chrome::shell(self, ui);
+        ui.scope_builder(egui::UiBuilder::new().id_salt("hammerpdf_shell_area").max_rect(shell_rect), |ui| {
+            chrome::shell(self, ui);
+        });
         // The keys the app reads itself, once the shell's pass has fired the commands and the tool host has taken
         // its tools' keys; leaving full screen is followed in this same pass.
         self.shortcuts(&ctx);
@@ -942,6 +982,15 @@ impl PdfCraftApp {
     /// leave).
     pub(crate) fn full_screen_document(&self) -> bool {
         self.screen_mode.body_only() && self.active.is_some()
+    }
+
+    /// Whether the bottom sponsor bar is hidden (Full Screen, F11 presentation, Read mode,
+    /// OCR Verify, or a document that hides window UI).
+    pub(crate) fn sponsor_bar_hidden(&self) -> bool {
+        self.screen_mode != craft::ui::shell::ScreenMode::Standard
+            || self.mode == crate::Mode::Read
+            || self.hidden_interface().window_ui
+            || self.ocr_verify.open
     }
 
     /// Puts away the views the front tab no longer shows, before the document panel draws.

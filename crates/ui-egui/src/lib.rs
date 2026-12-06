@@ -18,8 +18,8 @@ pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
     ..craft::update::suite::PDFCRAFT
 };
 
-/// PdfCraft as the framework's services know it (the host, About, recovery).
-pub const APP_INFO: craft::host::AppInfo = craft::host::AppInfo { id: "pdfcraft", name: "PdfCraft", version: env!("CARGO_PKG_VERSION") };
+/// HammerPDF as the framework's services know it (the host, About, recovery).
+pub const APP_INFO: craft::host::AppInfo = craft::host::AppInfo { id: "pdfcraft", name: brand::APP_NAME, version: env!("CARGO_PKG_VERSION") };
 
 /// Translate an English UI string into the current language (see [`i18n`]).
 macro_rules! tl {
@@ -81,6 +81,7 @@ pub use canvas::DocView;
 /// bar, tab strip and notice bars adapt below the old 820 minimum (#1913).
 pub const MIN_WINDOW_SIZE: [f32; 2] = [480.0, 520.0];
 pub use dialogs::properties::PropsTab;
+pub use dialogs::scan::{ScanDestination, ScanDialogOutcome, ScanDialogState, ScanJobPhase, ScanOcrChoice, StagedScanPage};
 pub use editing::SaveTarget;
 pub use files::{ExtractOptions, FilePurpose, SplitPlan};
 pub use recovery::AUTOSAVE_SECS;
@@ -100,6 +101,7 @@ mod persist;
 mod platform;
 #[cfg(not(target_arch = "wasm32"))]
 mod script_dialog;
+mod sponsor;
 mod state;
 mod tools;
 mod workflows;
@@ -781,6 +783,8 @@ pub struct PdfCraftApp {
     pub pending_window: Option<viewer_prefs::PendingWindow>,
     /// An absolute GoToR target waiting for approval, before any target-file I/O (#1364).
     pub pending_remote_link: Option<PendingRemoteLink>,
+    /// Transparent, Ed25519-verified sponsor banner (or built-in open-source fallback notice).
+    pub(crate) sponsor: sponsor::SponsorState,
 }
 
 /// Host hook invoked immediately after eframe writes its native window settings.

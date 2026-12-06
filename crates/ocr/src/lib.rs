@@ -23,6 +23,7 @@
 pub mod confidence;
 pub mod merge;
 mod ocrs;
+pub mod paddle_thai;
 mod pitch;
 pub mod preprocess;
 #[cfg(not(target_arch = "wasm32"))]
@@ -31,9 +32,15 @@ mod tiles;
 
 pub use confidence::{ConfidenceBand, band_for, is_suspect, low_confidence};
 pub use merge::{MergeStrategy, StrategyOutcome, mean_confidence, recognize_with_strategy, rover_merge};
-pub use ocrs::{
-    ALPHABET, DETECTION_MODEL, DETECTION_MODEL_SHA256, LANGUAGES, Models, Ocr, OcrsRecognizer, RECOGNITION_MODEL, RECOGNITION_MODEL_SHA256,
+pub use ocrs::{ALPHABET, DETECTION_MODEL, DETECTION_MODEL_SHA256, Models, Ocr, OcrsRecognizer, RECOGNITION_MODEL, RECOGNITION_MODEL_SHA256};
+pub use paddle_thai::{
+    PaddleThaiRecognizer, THAI_DETECTION_MODEL, THAI_DETECTION_MODEL_SHA256, THAI_DICT_FILE, THAI_DICT_SHA256, THAI_RECOGNITION_MODEL,
+    THAI_RECOGNITION_MODEL_SHA256, decode_ctc_thai, load_models,
 };
+
+/// OCR languages supported across the built-in English and offline Thai engines, keeping `"en"`
+/// first for backwards compatibility.
+pub const LANGUAGES: &[(&str, &str)] = &[("en", "English"), ("th", "Thai"), ("th+en", "Thai + English")];
 
 pub use pdfcraft_fonts::TextPlan;
 pub use pdfcraft_fonts::helvetica_width;

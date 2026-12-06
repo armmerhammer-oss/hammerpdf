@@ -1,0 +1,8 @@
+# SIL OFL 1.1 Thai font bundle for HammerPDF (`CRAFT_FONTS_DIR=fonts`).
+# Format: family | style | file | scripts | licence | licence file | sha256 | source
+Noto Sans Thai | Regular | NotoSansThai-Regular.ttf | Thai | OFL-1.1 | OFL-NotoSansThai.txt | 61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44 | https://github.com/notofonts/thai/releases/tag/NotoSansThai-v2.002
+Noto Sans Thai | Bold | NotoSansThai-Bold.ttf | Thai | OFL-1.1 | OFL-NotoSansThai.txt | 2ac6c6e8a478e23b15f76e4894af1fa2210f8f350e4e6e54aad530bec03efbfb | https://github.com/notofonts/thai/releases/tag/NotoSansThai-v2.002
+Sarabun | Regular | Sarabun-Regular.ttf | Thai | OFL-1.1 | OFL-Sarabun.txt | 226d4f368fbc0457990ddef2692679badfd2c1a4e89e5ac4d43c10ba7743b2f1 | https://github.com/google/fonts/tree/9710da1eacb3be272583c3224dcb70f9da6eadbb/ofl/sarabun
+Sarabun | Bold | Sarabun-Bold.ttf | Thai | OFL-1.1 | OFL-Sarabun.txt | d38308ca27d067b9a1b79006337c1f9a66c29aa016d96a9d88d3801da7fa83b9 | https://github.com/google/fonts/tree/9710da1eacb3be272583c3224dcb70f9da6eadbb/ofl/sarabun
+IBM Plex Sans Thai | Regular | IBMPlexSansThai-Regular.ttf | Thai | OFL-1.1 | OFL-IBMPlexSansThai.txt | eee061d1bac39be40f9bb94498898cd1894f5d3d9a2f0ee6cbd48a6bd03d052b | https://github.com/google/fonts/tree/9710da1eacb3be272583c3224dcb70f9da6eadbb/ofl/ibmplexsansthai
+IBM Plex Sans Thai | Bold | IBMPlexSansThai-Bold.ttf | Thai | OFL-1.1 | OFL-IBMPlexSansThai.txt | f88fbe0a3717c93deddf4b13e50a05c9adcd38f58d675d9d5d0b869961851667 | https://github.com/google/fonts/tree/9710da1eacb3be272583c3224dcb70f9da6eadbb/ofl/ibmplexsansthai

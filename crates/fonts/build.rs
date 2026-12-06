@@ -19,7 +19,8 @@ fn main() {
     println!("cargo::rerun-if-env-changed=CRAFT_FONTS_REQUIRED");
     let mut src = String::from("pub static CRAFT_FONTS: &[EmbeddedFace] = &[\n");
     let required = std::env::var_os("CRAFT_FONTS_REQUIRED").is_some();
-    if let Some(dir) = std::env::var_os("CRAFT_FONTS_DIR").map(PathBuf::from) {
+    if let Some(raw_dir) = std::env::var_os("CRAFT_FONTS_DIR").map(PathBuf::from) {
+        let dir = resolve_input_dir(&raw_dir);
         match craft_fonts(&dir, required) {
             Ok(entries) => src.push_str(&entries),
             Err(e) if required => println!("cargo::error=CRAFT_FONTS_DIR={}: {e}", dir.display()),
@@ -35,12 +36,24 @@ fn main() {
     }
 }
 
+/// Resolve a relative `CRAFT_FONTS_DIR` (such as `"fonts"`) against the workspace root without
+/// adding a `\\?\` UNC prefix on Windows.
+fn resolve_input_dir(raw: &std::path::Path) -> PathBuf {
+    if raw.is_absolute() {
+        return raw.to_path_buf();
+    }
+    let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let candidate = workspace.join(raw);
+    std::path::absolute(&candidate).unwrap_or(candidate)
+}
+
 /// The main manifest, plus the native-only Simplified Chinese manifest. The latter is optional
 /// for ordinary builds and required when `CRAFT_FONTS_REQUIRED` is set, so a required build can
 /// never pass the Chinese UI tests only by skipping them.
 fn craft_fonts(dir: &std::path::Path, required: bool) -> Result<String, String> {
     let wasm = std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "wasm32");
-    let mut out = manifest(dir, &dir.join("fonts/manifest.txt"), wasm, false)?;
+    let primary = if dir.join("fonts/manifest.txt").is_file() { dir.join("fonts/manifest.txt") } else { dir.join("manifest.txt") };
+    let mut out = manifest(dir, &primary, wasm, false)?;
     if !wasm {
         let chinese = dir.join("fonts/simplified-chinese-manifest.txt");
         println!("cargo::rerun-if-changed={}", chinese.display());

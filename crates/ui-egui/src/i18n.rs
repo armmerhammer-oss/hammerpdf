@@ -399,6 +399,51 @@ pub fn lang_from_tag(tag: &str) -> Option<Lang> {
     cands.iter().find_map(|c| Lang::from_code(c))
 }
 
+/// Default interface language code for a locale `tag` when no user preference is saved:
+/// `"th"` for tags starting with `"th"` (case-insensitive), `"en"` otherwise.
+pub fn default_language_for_locale(tag: &str) -> &'static str {
+    let trimmed = tag.trim();
+    if trimmed.as_bytes().get(..2).is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"th")) { "th" } else { "en" }
+}
+
+/// Resolves the initial UI language preference from an optional saved preference (`saved`) and an
+/// optional host locale tag (`system_tag`): preserves a valid saved preference, otherwise falls
+/// back to [`default_language_for_locale`].
+pub fn resolve_initial_language(saved: Option<&str>, system_tag: Option<&str>) -> &'static str {
+    saved.and_then(normalize_pref).unwrap_or_else(|| system_tag.map_or("en", default_language_for_locale))
+}
+
+/// First locale tag reported by environment variables or the OS UI locale (`None` under
+/// `cfg!(test)` so unit tests remain deterministic).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn system_locale_tag() -> Option<String> {
+    if cfg!(test) {
+        return None;
+    }
+    for name in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(value) = std::env::var(name) {
+            let trimmed = value.trim();
+            let neutral_windows = cfg!(target_os = "windows") && matches!(candidates(trimmed).first().map(String::as_str), Some("c" | "posix"));
+            if !trimmed.is_empty() && !neutral_windows {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    sys_locale::get_locales().next()
+}
+
+/// Default interface language code detected from the host locale when no user preference is saved
+/// (`"th"` on Thai locales, `"en"` otherwise).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn default_language_for_system() -> &'static str {
+    resolve_initial_language(None, system_locale_tag().as_deref())
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn default_language_for_system() -> &'static str {
+    "en"
+}
+
 /// The system language (cached). English when it can't be determined.
 pub fn system_lang() -> Lang {
     // Tests drive the UI by its English labels whatever the developer's locale is. This covers
@@ -557,7 +602,77 @@ pub fn key_name(s: &str) -> &str {
 
 /// Translate an English UI string; unknown strings come back unchanged.
 pub fn tr(lang: Lang, s: &str) -> &str {
-    lang.i18n().t(lang.lang, s)
+    let translated = lang.i18n().t(lang.lang, s);
+    if translated == s && lang.code() == "th" {
+        return thai_scan_fallback(s).unwrap_or(translated);
+    }
+    translated
+}
+
+/// Built-in Thai translations for Scan to PDF UI labels not yet shipped in external craft-i18n.
+fn thai_scan_fallback(s: &str) -> Option<&'static str> {
+    match s {
+        "Create PDF from Scanner…" => Some("สร้าง PDF จากเครื่องสแกน…"),
+        "Scan to PDF" => Some("สแกนเป็น PDF"),
+        "Scanner" => Some("เครื่องสแกน"),
+        "Refresh" => Some("รีเฟรช"),
+        "No scanners found" => Some("ไม่พบเครื่องสแกน"),
+        "eSCL IP or URL" => Some("IP หรือ URL ของเครื่องสแกน eSCL"),
+        "Add eSCL Scanner" => Some("เพิ่มเครื่องสแกน eSCL"),
+        "Probing eSCL scanner…" => Some("กำลังค้นหาเครื่องสแกน eSCL…"),
+        "Source" => Some("แหล่งสแกน"),
+        "Flatbed" => Some("แท่นวาง (ทีละหน้า)"),
+        "ADF (Feeder)" => Some("ถาดป้อนอัตโนมัติ (ADF)"),
+        "Duplex" => Some("สแกนสองหน้าอัตโนมัติ"),
+        "Color mode" => Some("โหมดสี"),
+        "Color (RGB)" => Some("สี (RGB)"),
+        "Grayscale" => Some("โทนสีเทา"),
+        "Black & White" => Some("ขาว-ดำ"),
+        "Resolution" => Some("ความละเอียด"),
+        "Paper size" => Some("ขนาดกระดาษ"),
+        "Auto" => Some("อัตโนมัติ"),
+        "Use scanner's own dialog" => Some("ใช้หน้าต่างของเครื่องสแกนเอง"),
+        "Scan" => Some("สแกน"),
+        "+ Scan Next Page" => Some("+ สแกนหน้าถัดไป"),
+        "Destination" => Some("ปลายทาง"),
+        "Create new PDF" => Some("สร้าง PDF ใหม่"),
+        "Append to active document" => Some("ต่อท้ายไฟล์ที่เปิดอยู่"),
+        "Auto Deskew" => Some("ปรับเอียงอัตโนมัติ"),
+        "Auto Thai OCR" => Some("ทำ OCR ภาษาไทยอัตโนมัติ"),
+        "Include English (th+en)" => Some("รวมภาษาอังกฤษ (th+en)"),
+        "Staged pages" => Some("หน้าที่สแกนเตรียมไว้"),
+        "No pages scanned yet." => Some("ยังไม่มีหน้าที่สแกน"),
+        "Rotate counterclockwise" => Some("หมุนทวนเข็มนาฬิกา"),
+        "Rotate clockwise" => Some("หมุนตามเข็มนาฬิกา"),
+        "Move page left" => Some("ย้ายหน้าไปทางซ้าย"),
+        "Move page right" => Some("ย้ายหน้าไปทางขวา"),
+        "Delete page" => Some("ลบหน้านี้"),
+        "Create PDF" => Some("สร้าง PDF"),
+        "Append Pages" => Some("ต่อท้ายเอกสาร"),
+        "Cancel" => Some("ยกเลิก"),
+        "Stop" => Some("หยุด"),
+        "Discovering scanners…" => Some("กำลังค้นหาเครื่องสแกน…"),
+        "Scanning…" => Some("กำลังสแกน…"),
+        "Building PDF…" => Some("กำลังสร้างไฟล์ PDF…"),
+        "Recognizing Thai text…" => Some("กำลังอ่านข้อความภาษาไทย (OCR)…"),
+        "Scanned document" => Some("เอกสารจากการสแกน"),
+        "Scan cancelled; staged pages kept." => Some("ยกเลิกการสแกนแล้ว ยังคงเก็บหน้าที่สแกนไว้ก่อนหน้า"),
+        "Scanned document ready." => Some("สร้างเอกสารจากการสแกนเรียบร้อยแล้ว"),
+        "Could not append to the active document; opened scanned pages as a new PDF." => Some("ไม่สามารถต่อท้ายไฟล์ที่เปิดอยู่ได้ จึงเปิดหน้าที่สแกนเป็น PDF ใหม่แทน"),
+        "An open-source Thai-ready PDF workspace written in Rust (forked from storytold/pdfcraft). MIT OR Apache-2.0." => {
+            Some("โปรแกรมจัดการ PDF โอเพนซอร์สที่รองรับภาษาไทย เขียนด้วย Rust (พัฒนาต่อยอดจาก storytold/pdfcraft) สัญญาอนุญาต MIT OR Apache-2.0")
+        }
+        "Upstream ArtCraft Discord" => Some("Discord ของ ArtCraft (ต้นน้ำ)"),
+        "Upstream PdfCraft web page" => Some("หน้าเว็บ PdfCraft (ต้นน้ำ)"),
+        "Upstream PdfCraft on GitHub" => Some("โค้ดต้นน้ำ PdfCraft บน GitHub"),
+        "ArtCraft website" => Some("เว็บไซต์ ArtCraft"),
+        "Open Source" => Some("โอเพนซอร์ส"),
+        "Free, open-source Thai PDF workspace · MIT / Apache-2.0 · No tracking" => {
+            Some("โปรแกรม PDF โอเพนซอร์สสำหรับภาษาไทย · MIT / Apache-2.0 · ไร้การติดตาม")
+        }
+        "View Source" => Some("ดูซอร์สโค้ด"),
+        _ => None,
+    }
 }
 
 /// How the layers below say their own sentences in the current language.

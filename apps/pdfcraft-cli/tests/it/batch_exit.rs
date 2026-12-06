@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const BIN: &str = env!("CARGO_BIN_EXE_pdfcraft-cli");
+const BIN: &str = env!("CARGO_BIN_EXE_hammerpdf-cli");
 
 /// A fresh folder for one test, so the tests can run in parallel and leave nothing behind.
 fn workdir(name: &str) -> PathBuf {
@@ -107,5 +107,34 @@ fn run_script_report_exits_0_when_ok_and_1_when_a_step_fails() {
     let report = reported(&good);
     assert_eq!(report["ok"], true, "{report}");
     assert_eq!(report["steps"][0]["status"], "ok", "{report}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn batch_thai_language_runs_offline_ocr_when_models_exist() {
+    if !pdfcraft_engine::ocr::thai_available() {
+        eprintln!("skipped: Thai OCR models not installed");
+        return;
+    }
+    let dir = workdir("batch-thai");
+    let s = pdfcraft_engine::Session::new();
+    let pdf = s.create_from_text("t", "2569").unwrap();
+    let mut viewer = pdfcraft_engine::Session::new();
+    let id = viewer.open("num.pdf", None, pdf, None).unwrap();
+    let png = pdfcraft_engine::export::Exporter::new(viewer.get(id).unwrap()).png(0, 300.0).unwrap();
+    std::fs::write(dir.join("scan.png"), png).unwrap();
+
+    let output = batch(&dir, &["scan.png", "--steps", "convert,ocr", "--language", "th", "--out-dir", "out"]);
+    assert_eq!(output.status.code(), Some(0), "{}", String::from_utf8_lossy(&output.stderr));
+    let report = reported(&output);
+    assert_eq!(report["completed"], 1, "{report}");
+    assert_eq!(report["failed"], 0, "{report}");
+
+    let out_pdf = dir.join("out/scan.pdf");
+    assert!(out_pdf.exists(), "expected OCR output PDF at {}", out_pdf.display());
+    let text_out = Command::new(BIN).current_dir(&dir).args(["text", "out/scan.pdf"]).output().unwrap();
+    assert!(text_out.status.success(), "{}", String::from_utf8_lossy(&text_out.stderr));
+    let extracted = String::from_utf8_lossy(&text_out.stdout);
+    assert!(extracted.contains("2569"), "expected recognized digits via Thai OCR in {extracted:?}");
     std::fs::remove_dir_all(&dir).unwrap();
 }

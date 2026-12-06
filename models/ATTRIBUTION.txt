@@ -1,0 +1,19 @@
+HammerPDF's offline Thai OCR uses these Apache-2.0 models and dictionary, unmodified.
+
+paddle-text-detection.onnx
+  PaddleOCR PP-OCRv3 mobile text detection model (ONNX)
+  by PaddlePaddle/PaddleOCR authors; ONNX conversion by monkt
+  from https://huggingface.co/monkt/paddleocr-onnx/blob/main/detection/v3/det.onnx
+  licence: Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0.txt; full text in paddle-text-detection.onnx.LICENCE.txt)
+
+paddle-thai-recognition.onnx
+  PaddleOCR th_PP-OCRv5 mobile Thai text recognition model (ONNX)
+  by PaddlePaddle/PaddleOCR authors; ONNX conversion by monkt
+  from https://huggingface.co/monkt/paddleocr-onnx/blob/main/languages/thai/rec.onnx
+  licence: Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0.txt; full text in paddle-thai-recognition.onnx.LICENCE.txt)
+
+paddle-thai-dict.txt
+  PaddleOCR PP-OCRv5 Thai character dictionary
+  by PaddlePaddle/PaddleOCR authors; packaged by monkt
+  from https://huggingface.co/monkt/paddleocr-onnx/blob/main/languages/thai/dict.txt
+  licence: Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0.txt; full text in paddle-thai-dict.txt.LICENCE.txt)

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "hammerpdf-sponsor-example-2026",
+  "title": "Example Open Source Sponsor",
+  "subtitle": "Supporting free Thai PDF & OCR tools for everyone",
+  "cta_label": "Visit Sponsor",
+  "url": "https://example.org/hammerpdf-sponsor",
+  "badge": "Sponsor",
+  "expires_at": "2027-12-31T23:59:59Z",
+  "signature_hex": ""
+}

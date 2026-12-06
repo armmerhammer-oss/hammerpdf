@@ -14,7 +14,7 @@ pub(crate) struct OptionSpec {
 /// option: a file named `--password` is never what was meant, while a password can be anything
 /// (`--password --page` is a password of `--page`, which tests/text.rs pins), and so can a title.
 /// The way to name a file that does start with `-` is `./--name`, as `--root` already offered.
-const PATH_VALUE_OPTIONS: [&str; 7] = ["--out", "--out-dir", "--json", "--root", "--control", "--control-token-file", "--script"];
+const PATH_VALUE_OPTIONS: [&str; 8] = ["--out", "--out-dir", "--json", "--root", "--control", "--control-token-file", "--script", "--append"];
 
 /// Whether a token can be the value of a path option. Another option cannot: `--out --password`
 /// used to write the PDF to a file called `--password` and exit 0 (photocraft#6944).
@@ -124,6 +124,21 @@ pub(crate) const UI_OPTIONS: &[OptionSpec] = &[
     OptionSpec { name: "--control-token", takes_value: true },
     OptionSpec { name: "--control-token-file", takes_value: true },
     OptionSpec { name: "--out", takes_value: true },
+];
+
+pub(crate) const SCAN_OPTIONS: &[OptionSpec] = &[
+    OptionSpec { name: "--list", takes_value: false },
+    OptionSpec { name: "--device", takes_value: true },
+    OptionSpec { name: "--escl", takes_value: true },
+    OptionSpec { name: "--dpi", takes_value: true },
+    OptionSpec { name: "--color", takes_value: true },
+    OptionSpec { name: "--source", takes_value: true },
+    OptionSpec { name: "--paper", takes_value: true },
+    OptionSpec { name: "--deskew", takes_value: false },
+    OptionSpec { name: "--ocr", takes_value: true },
+    OptionSpec { name: "--append", takes_value: true },
+    OptionSpec { name: "--out", takes_value: true },
+    OptionSpec { name: "--json", takes_value: false },
 ];
 
 #[cfg(feature = "mcp")]

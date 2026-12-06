@@ -51,6 +51,7 @@ pub mod printcheck;
 mod protection;
 mod rename;
 mod rich_copy;
+pub mod scan;
 pub mod scan_clean;
 mod scan_colours;
 mod scan_fields;
@@ -80,6 +81,7 @@ pub use links::{
 pub use live_scripts::{MAX_TIMER_RUNS, ScriptRun};
 pub use pdfcraft_edit::strip_subset_tag;
 pub use rich_copy::RichCopy;
+pub use scan::ScanPostProcess;
 pub use signature_image::{ImageSignaturePreview, SignatureImage};
 pub use signature_scan::{PhotoRect, ScanError, SignaturePhoto, Turn};
 pub use stamp_preview::{CommentLayer, StampPreview};

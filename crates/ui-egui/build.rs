@@ -46,14 +46,17 @@ fn craft_i18n() -> String {
     let required = std::env::var("CRAFT_I18N_REQUIRED").is_ok_and(|v| v.trim() == "1");
     let entries = match std::env::var_os("CRAFT_I18N_DIR").filter(|d| !d.is_empty()) {
         // Not canonicalized: on Windows that gives `\\?\C:\…`, which `include_str!` can't read.
-        Some(dir) => match locales(&std::path::PathBuf::from(dir).join("locales")) {
-            Ok(entries) => entries,
-            Err(e) => {
-                let level = if required { "error" } else { "warning" };
-                println!("cargo::{level}=CRAFT_I18N_DIR: {e}; the interface is English only");
-                Vec::new()
+        Some(dir) => {
+            let resolved = resolve_i18n_dir(std::path::Path::new(&dir));
+            match locales(&resolved.join("locales")) {
+                Ok(entries) => entries,
+                Err(e) => {
+                    let level = if required { "error" } else { "warning" };
+                    println!("cargo::{level}=CRAFT_I18N_DIR: {e}; the interface is English only");
+                    Vec::new()
+                }
             }
-        },
+        }
         None => {
             if required {
                 println!("cargo::error=CRAFT_I18N_REQUIRED=1 but CRAFT_I18N_DIR is unset: a release must embed the translations");
@@ -70,6 +73,17 @@ fn craft_i18n() -> String {
     }
     o.push_str("];\n");
     o
+}
+
+/// Resolve a relative `CRAFT_I18N_DIR` (such as `"..\craft-i18n"`) against the workspace root
+/// without adding a `\\?\` UNC prefix on Windows.
+fn resolve_i18n_dir(raw: &std::path::Path) -> std::path::PathBuf {
+    if raw.is_absolute() {
+        return raw.to_path_buf();
+    }
+    let workspace = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let candidate = workspace.join(raw);
+    std::path::absolute(&candidate).unwrap_or(candidate)
 }
 
 /// One embedded locale: its code, its `common.tsv` if it has one, and its PdfCraft catalog.

@@ -1,11 +1,14 @@
-PdfCraft
+HammerPDF
+Copyright (c) 2026 armmerhammer-oss.
+Forked from storytold/pdfcraft v0.23.2 (https://github.com/storytold/pdfcraft).
 Copyright (c) 2026 ArtCraft Team and the PdfCraft contributors.
 Licensed under the MIT License or the Apache License, Version 2.0, at your option
 (LICENSE-MIT, LICENSE-APACHE).
 
-The ArtCraft name, wordmark and logos in docs/brand/ are trademarks of the ArtCraft Team. They are
-not open source and are not covered by the license above; their terms are in
-docs/brand/LICENSE-brand.txt.
+HammerPDF uses its own original mark and icon (`docs/brand/hammerpdf-mark.svg`,
+`apps/pdfcraft/assets/hammerpdf.ico`) under MIT OR Apache-2.0. The ArtCraft name, wordmark and
+logos in `docs/brand/artcraft-*` are upstream trademarks of the ArtCraft Team (not open source;
+terms in `docs/brand/LICENSE-brand.txt`) and are not used or distributed as HammerPDF branding.
 
 Third-party material
 
@@ -14,6 +17,14 @@ Third-party material
 This product bundles third-party material under its own licenses, listed below. The per-file
 list (author, source, license) is in ATTRIBUTION.md.
 
+- SIL OFL 1.1 Thai fonts (`fonts/`, embedded via `CRAFT_FONTS_DIR=fonts`):
+  - Noto Sans Thai (Regular, Bold) — Copyright 2022 The Noto Project Authors (https://github.com/notofonts/thai), SIL Open Font License 1.1. See `fonts/OFL-NotoSansThai.txt`.
+  - Sarabun (Regular, Bold) — Copyright 2018 The Sarabun Project Authors (https://github.com/cadsondemak/Sarabun), SIL Open Font License 1.1. See `fonts/OFL-Sarabun.txt`.
+  - IBM Plex Sans Thai (Regular, Bold) — Copyright © 2017 IBM Corp. with Reserved Font Name "Plex" (https://github.com/IBM/plex), SIL Open Font License 1.1. See `fonts/OFL-IBMPlexSansThai.txt`.
+- Apache-2.0 Thai OCR models (`models/`, fetched via `cargo xtask models-thai`; binary `.onnx` weights omitted from git, dictionary and license notices included):
+  - `paddle-text-detection.onnx` (`detection/v3/det.onnx`), `paddle-thai-recognition.onnx` (`languages/thai/rec.onnx`), and `paddle-thai-dict.txt` (`languages/thai/dict.txt`) from monkt/paddleocr-onnx (https://huggingface.co/monkt/paddleocr-onnx), derived from PaddleOCR (Copyright PaddlePaddle Authors), Apache License 2.0. See `models/ATTRIBUTION.txt` and `models/*.LICENCE.txt`.
+- CC-BY-SA-4.0 English OCR models (optional `assets/models/`, fetched via `cargo xtask models` and copied into `models/` when present in portable bundles):
+  - `text-detection.onnx` and `text-recognition.onnx` — Robert Knight (ocrs-models, trained on HierText), Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0). See `models/ATTRIBUTION.txt` and `models/*.LICENCE.txt`.
 - Lucide icons (assets/icons/*.svg, except freehand-highlighter.svg) — ISC and MIT licences (Feather-derived icons). See assets/icons/LICENSE-lucide.txt.
   The Windows PDF file icon (assets/app-icon/pdfcraft-document.svg and .ico) adapts Lucide's
   file-text outline and combines it with contributor-original artwork. See

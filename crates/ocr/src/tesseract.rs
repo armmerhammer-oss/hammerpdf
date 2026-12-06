@@ -31,6 +31,8 @@ pub const MAX_WORDS: usize = 50_000;
 /// codes ever reach the process, whatever the settings say.
 pub const LANGUAGE_CODES: &[(&str, &str)] = &[
     ("en", "eng"),
+    ("th", "tha"),
+    ("th+en", "tha+eng"),
     ("de", "deu"),
     ("fr", "fra"),
     ("es", "spa"),
@@ -47,6 +49,8 @@ pub const LANGUAGE_CODES: &[(&str, &str)] = &[
 /// English names for [`LANGUAGE_CODES`] (dropdowns show code + name).
 pub const LANGUAGE_NAMES: &[(&str, &str)] = &[
     ("en", "English"),
+    ("th", "Thai"),
+    ("th+en", "Thai + English"),
     ("de", "German"),
     ("fr", "French"),
     ("es", "Spanish"),
@@ -680,6 +684,9 @@ mod tests {
     fn language_table_maps_and_falls_back() {
         assert_eq!(language_code("en"), "eng");
         assert_eq!(language_code(" EN "), "eng", "trimmed, case-insensitive");
+        assert_eq!(language_code("th"), "tha");
+        assert_eq!(language_code("th+en"), "tha+eng");
+        assert_eq!(language_code(" TH+EN "), "tha+eng");
         assert_eq!(language_code("de"), "deu");
         assert_eq!(language_code("ZH"), "chi_sim");
         assert_eq!(language_code("ja"), "jpn");
@@ -689,7 +696,7 @@ mod tests {
         assert_eq!(language_code(""), "eng");
         // The security property: whatever the settings say, only allow-listed codes reach a
         // process.
-        for code in ["en", "de", "fr", "es", "it", "pt", "ru", "zh", "ja", "ko", "ar", "nl", "klingon", "", " eng ", "EN/;rm"] {
+        for code in ["en", "th", "th+en", "de", "fr", "es", "it", "pt", "ru", "zh", "ja", "ko", "ar", "nl", "klingon", "", " eng ", "EN/;rm"] {
             let mapped = language_code(code);
             assert!(LANGUAGE_CODES.iter().any(|(_, v)| *v == mapped), "{code:?} → {mapped:?} is not allow-listed");
         }

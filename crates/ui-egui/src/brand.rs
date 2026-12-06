@@ -1,13 +1,32 @@
-//! The ArtCraft mark and wordmarks, drawn from the SVGs in `docs/brand/` exactly as shipped (AGENTS.md §1.2: the
-//! logos are used unmodified). The pictures come from the framework's SVG source, which bounds the decode and draws
-//! nothing for bytes it cannot read.
+//! The HammerPDF brand name and mark, drawn from the original geometric SVG in `docs/brand/`.
+//! The pictures come from the framework's SVG source, which bounds the decode and draws nothing
+//! for bytes it cannot read.
 
 use craft::ui::contract::Show as _;
 use craft::ui::display::{Picture, PictureSize};
 
-const MARK: &[u8] = include_bytes!("../../../docs/brand/artcraft-mark.svg");
+/// The application name shown in the window title, menus, and About dialog.
+pub const APP_NAME: &str = "HammerPDF";
 
-/// The square ArtCraft mark at `size`.
+/// The HammerPDF geometric mark SVG bytes.
+pub const MARK: &[u8] = include_bytes!("../../../docs/brand/hammerpdf-mark.svg");
+
+/// The square HammerPDF mark at `size`.
 pub(crate) fn mark(ui: &mut egui::Ui, size: PictureSize) {
-    let _ = Picture::svg("ArtCraft".to_string(), MARK).extent(size).show(ui);
+    let _ = Picture::svg(APP_NAME.to_string(), MARK).extent(size).show(ui);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{APP_NAME, MARK};
+    use crate::i18n::default_language_for_locale;
+
+    #[test]
+    fn test_hammerpdf_brand_assets_and_default_locale() {
+        assert_eq!(APP_NAME, "HammerPDF");
+        assert!(std::str::from_utf8(MARK).is_ok_and(|svg| svg.contains("<svg")));
+        assert_eq!(default_language_for_locale("th-TH"), "th");
+        assert_eq!(default_language_for_locale("TH"), "th");
+        assert_eq!(default_language_for_locale("en-US"), "en");
+    }
 }

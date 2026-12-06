@@ -279,6 +279,12 @@ impl PdfCraftApp {
         self.apply_session(&s.session);
     }
 
+    /// Sets the initial UI language preference when no valid saved preference exists (`saved`),
+    /// mapping Thai system locales to `"th"` and others to `"en"`.
+    pub fn apply_initial_language_preference(&mut self, saved: Option<&str>, system_tag: Option<&str>) {
+        self.language = i18n::resolve_initial_language(saved, system_tag).to_string();
+    }
+
     fn apply_hotbar(&mut self, s: &settings::Hotbar) {
         if let Some(tools) = &s.tools {
             self.hotbar.tools = tools.clone();

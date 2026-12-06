@@ -254,7 +254,7 @@ pub struct OcrVerify {
 }
 
 fn dictionary_path(dir: &std::path::Path, language: &str) -> Result<PathBuf, String> {
-    if language.is_empty() || language.len() > 32 || !language.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-') {
+    if language.is_empty() || language.len() > 32 || !language.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-' || b == b'+') {
         return Err("invalid OCR dictionary language".into());
     }
     Ok(dir.join(format!("ocr-dictionary-{language}.txt")))
@@ -906,7 +906,7 @@ impl OcrVerify {
         let Some(doc) = self.doc else { return };
         let settings = self.reread_settings(&app.ocr_draft);
         #[cfg(target_arch = "wasm32")]
-        if app.web_models_missing(settings.engine) {
+        if app.web_models_missing(settings.engine, &settings.language) {
             self.wait_for_models(AwaitingModels::Reread { page, region });
             return;
         }
@@ -974,11 +974,11 @@ impl OcrVerify {
         if self.awaiting_models.is_none() {
             return;
         }
-        use pdfcraft_engine::ocr::{EngineChoice, engine_unavailable_reason};
+        use pdfcraft_engine::ocr::{EngineChoice, engine_unavailable_reason, engine_unavailable_reason_for};
         if engine_unavailable_reason(EngineChoice::Ocrs).is_none() {
             // The models are in. An engine the browser can never run (Tesseract) says why
             // rather than waiting for ever.
-            let outcome = engine_unavailable_reason(app.ocr_draft.engine).map_or(Ok(()), Err);
+            let outcome = engine_unavailable_reason_for(app.ocr_draft.engine, &app.ocr_draft.language).map_or(Ok(()), Err);
             self.models_landed(app, outcome);
         } else if let crate::ocr_web::State::Failed(e) = crate::ocr_web::state() {
             self.models_landed(app, Err(e));
@@ -1176,7 +1176,7 @@ impl OcrVerify {
         };
         let settings = d.settings();
         #[cfg(target_arch = "wasm32")]
-        if app.web_models_missing(settings.engine) {
+        if app.web_models_missing(settings.engine, &settings.language) {
             self.wait_for_models(AwaitingModels::Run);
             return;
         }
@@ -2211,6 +2211,28 @@ mod tests {
         assert_eq!(settings.language, "ja");
         assert_eq!(settings.dpi, draft.settings().dpi);
         assert!(dictionary_path(std::path::Path::new("prefs"), "../outside").is_err());
+        assert!(dictionary_path(std::path::Path::new("prefs"), "th+en/..").is_err());
+        assert_eq!(dictionary_path(std::path::Path::new("prefs"), "th+en"), Ok(std::path::Path::new("prefs").join("ocr-dictionary-th+en.txt")));
+    }
+
+    #[test]
+    fn mixed_thai_english_run_loads_and_saves_dictionary_without_error() {
+        let dir = std::env::temp_dir().join(format!("pdfcraft-ocr-then-dict-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("fixture");
+        let mut session = Session::new();
+        let (_, mut v) = loaded(&mut session, &[Some(40.0)]);
+        v.dictionary_dir = Some(dir.clone());
+        v.dictionary_language = "th+en".into();
+        v.finished(
+            vec![OcrPage { already_on_page: 0, page: 0, words: vec![word("HammerPDF", Some(50.0))], skipped: None, notes: Vec::new() }],
+            false,
+        );
+        assert!(!v.message.contains("invalid OCR dictionary language"), "{}", v.message);
+        assert!(v.message.contains("Read 1 word"), "{}", v.message);
+        assert!(v.add_to_dictionary("HammerPDF", "th+en"));
+        assert!(dir.join("ocr-dictionary-th+en.txt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

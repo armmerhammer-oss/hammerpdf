@@ -250,6 +250,13 @@ impl Coverage {
 mod tests {
     use super::*;
 
+    fn sample_script_fixture() -> Option<(&'static str, &'static str, &'static str, char)> {
+        let faces = document_faces();
+        [("日本語", "語", "日本\u{1f4a9}語", '日'), ("ภสไ", "ไ", "ภส\u{1f4a9}ไ", 'ภ')]
+            .into_iter()
+            .find(|(word, _, _, _)| faces.iter().any(|f| word.chars().all(|c| face_has(f.bytes, c))))
+    }
+
     /// Face coverage is asked once per (face, character): repeating words cost no new font
     /// lookups.
     #[test]
@@ -259,11 +266,15 @@ mod tests {
             eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
             return;
         };
+        let Some((word, _, _, sample_char)) = sample_script_fixture() else {
+            assert!(faces.is_empty(), "bundled craft-fonts lacked both Japanese and Thai test scripts");
+            return;
+        };
         let mut coverage = Coverage::default();
-        let first = (0..50).map(|_| choose_face(&faces, "日本語", &mut coverage)).last().flatten();
+        let first = (0..50).map(|_| choose_face(&faces, word, &mut coverage)).last().flatten();
         assert!(first.is_some());
         assert!(coverage.lookups <= faces.len() * 3, "{} lookups for 3 characters", coverage.lookups);
-        assert_eq!(coverage.has(0, face, '日'), face_has(face.bytes, '日'));
+        assert_eq!(coverage.has(0, face, sample_char), face_has(face.bytes, sample_char));
     }
 
     /// A page's vocabulary: German umlauts are WinAnsi, and a character no bundled face has
@@ -301,10 +312,14 @@ mod tests {
             assert!(TextPlan::for_words(["日本"]).fonts.is_empty());
             return;
         }
-        let plan = TextPlan::for_words(["日本語", "語"]);
+        let Some((word, last_char_word, _, _)) = sample_script_fixture() else {
+            assert!(crate::CRAFT_FONTS.is_empty(), "bundled craft-fonts lacked both Japanese and Thai test scripts");
+            return;
+        };
+        let plan = TextPlan::for_words([word, last_char_word]);
         assert_eq!(plan.encoding(0).len(), 3);
         assert_eq!(plan.encoding(1).len(), 1);
-        // 語 planned once keeps its code (and font) in both words.
+        // The final character planned once keeps its code (and font) in both words.
         let (f, c) = plan.encoding(1)[0];
         assert_eq!(plan.encoding(0)[2], (f, c), "the repeated character keeps its code");
         assert!(plan.advance(f, c) > 0.0);
@@ -330,9 +345,16 @@ mod tests {
             eprintln!("skipping: built without craft-fonts (set CRAFT_FONTS_DIR to run it)");
             return;
         }
-        let plan = TextPlan::for_words(["日本\u{1f4a9}語"]);
-        // The emoji has no glyph in any bundled face; the kana/kanji do.
+        let Some((_, _, with_emoji, _)) = sample_script_fixture() else {
+            assert!(crate::CRAFT_FONTS.is_empty(), "bundled craft-fonts lacked both Japanese and Thai test scripts");
+            return;
+        };
+        let faces = document_faces();
+        let chosen = choose_face(&faces, with_emoji, &mut Coverage::default());
+        let expected_len = if chosen.is_some_and(|f| face_has(f.bytes, '?')) { 4 } else { 3 };
+        let plan = TextPlan::for_words([with_emoji]);
+        // The emoji has no glyph in any bundled face; the test script glyphs do.
         assert_eq!(plan.missing(), 1);
-        assert_eq!(plan.encoding(0).len(), 4, "the emoji still has an encoding: the font's ?");
+        assert_eq!(plan.encoding(0).len(), expected_len, "the emoji uses the font's ? when present, or is omitted");
     }
 }

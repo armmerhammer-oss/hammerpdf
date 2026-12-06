@@ -4,7 +4,7 @@
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
-const BIN: &str = env!("CARGO_BIN_EXE_pdfcraft");
+const BIN: &str = env!("CARGO_BIN_EXE_HammerPDF");
 
 /// Run the app with `args`, failing if it is still running after 60 s (it opened its window).
 fn run(args: &[&str], stdout: Stdio) -> Output {
@@ -18,7 +18,7 @@ fn run_with(command: &mut Command, stdout: Stdio) -> Output {
     while child.try_wait().unwrap().is_none() {
         if Instant::now() > deadline {
             let _ = child.kill();
-            panic!("pdfcraft {args:?} did not exit: it started the app instead");
+            panic!("HammerPDF {args:?} did not exit: it started the app instead");
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -31,8 +31,8 @@ fn help_prints_usage_and_exits() {
         let out = run(&[flag], Stdio::piped());
         assert!(out.status.success(), "{flag}: {:?} {}", out.status, String::from_utf8_lossy(&out.stderr));
         let stdout = String::from_utf8_lossy(&out.stdout);
-        assert!(stdout.starts_with("Usage: pdfcraft [options] [files…]"), "{flag}: {stdout}");
-        assert!(stdout.contains("pdfcraft-cli"), "{flag}: points scripts to the CLI: {stdout}");
+        assert!(stdout.starts_with("Usage: HammerPDF [options] [files…]"), "{flag}: {stdout}");
+        assert!(stdout.contains("hammerpdf-cli"), "{flag}: points scripts to the CLI: {stdout}");
     }
     // Wherever it is on the command line, and with files named.
     let out = run(&["missing.pdf", "--help"], Stdio::piped());
@@ -44,7 +44,7 @@ fn help_prints_usage_and_exits() {
 fn version_prints_the_version_and_exits() {
     let out = run(&["--version"], Stdio::piped());
     assert!(out.status.success(), "{:?} {}", out.status, String::from_utf8_lossy(&out.stderr));
-    assert!(String::from_utf8_lossy(&out.stdout).starts_with("pdfcraft "), "{}", String::from_utf8_lossy(&out.stdout));
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("HammerPDF "), "{}", String::from_utf8_lossy(&out.stdout));
 }
 
 /// An `OPENSSL_ia32cap` that asks for a CPU feature the processor lacks (CPUID leaf 1, EDX bit
@@ -56,7 +56,7 @@ fn version_prints_the_version_and_exits() {
 fn a_cpu_override_naming_a_missing_feature_does_not_stop_the_app() {
     let out = run_with(Command::new(BIN).arg("--version").env("OPENSSL_ia32cap", "0x400"), Stdio::piped());
     assert!(out.status.success(), "{:?} {}", out.status, String::from_utf8_lossy(&out.stderr));
-    assert!(String::from_utf8_lossy(&out.stdout).starts_with("pdfcraft "), "{}", String::from_utf8_lossy(&out.stdout));
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("HammerPDF "), "{}", String::from_utf8_lossy(&out.stdout));
 }
 
 /// A standard output that can't be written (here a full device) ends the run normally: `println!`

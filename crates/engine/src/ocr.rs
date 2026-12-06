@@ -15,8 +15,9 @@ use pdfcraft_render::text::TextFilter;
 use pdfcraft_render::{PageInfo, PageRenderer, RenderConfig, RenderRequest, RequestKind};
 
 pub use pdfcraft_ocr::{
-    ConfidenceBand, DETECTION_MODEL, LANGUAGES, Line, MergeStrategy, Models, Ocr, OcrError, OcrImage, PlacedWord, RECOGNITION_MODEL, Recognizer,
-    StrategyOutcome, Word, band_for, is_suspect, lines_from_json, low_confidence,
+    ConfidenceBand, DETECTION_MODEL, LANGUAGES, Line, MergeStrategy, Models, Ocr, OcrError, OcrImage, PaddleThaiRecognizer, PlacedWord,
+    RECOGNITION_MODEL, Recognizer, StrategyOutcome, THAI_DETECTION_MODEL, THAI_DICT_FILE, THAI_RECOGNITION_MODEL, Word, band_for, decode_ctc_thai,
+    is_suspect, lines_from_json, load_models as load_thai_models, low_confidence,
 };
 
 use crate::{DocId, Edit, EditError, Session};
@@ -37,6 +38,8 @@ pub enum EngineChoice {
     /// The pure-Rust ocrs engine (the default).
     #[default]
     Ocrs,
+    /// The offline Thai + mixed Thai/English recognizer (ONNX models via pure-Rust `rten`).
+    PaddleThai,
     /// The installed `tesseract` binary, as an external process.
     Tesseract,
     /// Ensemble: the default engine first, the other one as a secondary when available.
@@ -48,6 +51,7 @@ impl EngineChoice {
     /// fall back for unknown persisted values.
     pub fn parse(s: &str) -> EngineChoice {
         match s.trim().to_ascii_lowercase().as_str() {
+            "paddle-thai" | "paddle_thai" | "thai" => EngineChoice::PaddleThai,
             "tesseract" => EngineChoice::Tesseract,
             "auto" | "automatic" | "ensemble" => EngineChoice::Auto,
             _ => EngineChoice::Ocrs,
@@ -60,7 +64,7 @@ impl EngineChoice {
     pub fn default_strategy(self) -> MergeStrategy {
         match self {
             EngineChoice::Auto => MergeStrategy::ConfidenceWeighted,
-            EngineChoice::Ocrs | EngineChoice::Tesseract => MergeStrategy::PrimaryOnly,
+            EngineChoice::Ocrs | EngineChoice::PaddleThai | EngineChoice::Tesseract => MergeStrategy::PrimaryOnly,
         }
     }
 
@@ -68,6 +72,7 @@ impl EngineChoice {
     pub fn name(self) -> &'static str {
         match self {
             EngineChoice::Ocrs => "ocrs",
+            EngineChoice::PaddleThai => "paddle-thai",
             EngineChoice::Tesseract => "tesseract",
             EngineChoice::Auto => "auto",
         }
@@ -256,6 +261,7 @@ pub struct Recognizers {
 
 struct EngineCache {
     ocrs: Option<Arc<dyn Recognizer>>,
+    paddle_thai: Option<Arc<dyn Recognizer>>,
 }
 
 /// The engines built so far (see [`recognizers`] and [`install`]).
@@ -266,13 +272,22 @@ static ENGINES: Mutex<Option<EngineCache>> = Mutex::new(None);
 /// then on [`recognizers`] hands it out and the engine counts as available.
 pub fn install(ocr: Ocr) -> Arc<dyn Recognizer> {
     let ocrs: Arc<dyn Recognizer> = Arc::new(pdfcraft_ocr::OcrsRecognizer::from_ocr(ocr));
-    ENGINES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| EngineCache { ocrs: None }).ocrs = Some(ocrs.clone());
+    ENGINES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| EngineCache { ocrs: None, paddle_thai: None }).ocrs = Some(ocrs.clone());
     ocrs
 }
 
 /// Whether an ocrs recogniser has been loaded (from the model files, or by [`install`]).
 fn ocrs_loaded() -> bool {
     ENGINES.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|c| c.ocrs.is_some())
+}
+
+/// Whether the offline Thai recogniser has already been loaded into the cache.
+fn paddle_thai_loaded() -> bool {
+    ENGINES.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|c| c.paddle_thai.is_some())
+}
+
+fn is_thai_language(language: &str) -> bool {
+    matches!(language.trim().to_ascii_lowercase().as_str(), "th" | "th+en")
 }
 
 /// How long a negative engine probe (no program there) is remembered. A short TTL, not
@@ -426,11 +441,30 @@ fn models_installed_cached() -> bool {
     found
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn thai_models_installed_cached() -> bool {
+    static THAI_MODELS: Mutex<Option<(bool, Instant)>> = Mutex::new(None);
+    let mut slot = THAI_MODELS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((found, at)) = *slot
+        && probe_fresh(found, at, Instant::now())
+    {
+        return found;
+    }
+    let found = PaddleThaiRecognizer::models_present();
+    *slot = Some((found, Instant::now()));
+    found
+}
+
 /// The web build has no model files: the models count as installed once [`install`] has
 /// loaded the ones it downloaded.
 #[cfg(target_arch = "wasm32")]
 fn models_installed_cached() -> bool {
     ocrs_loaded()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn thai_models_installed_cached() -> bool {
+    paddle_thai_loaded()
 }
 
 /// The program's `--version` line, remembered per program path for the session (`ocr_status`
@@ -515,6 +549,8 @@ pub fn engines_status_for(settings: &OcrSettings) -> Vec<EngineStatus> {
         let _ = settings;
         out.push(EngineStatus { id: "tesseract", available: false, why_not: Some(tesseract_unavailable()), program: None, version: None });
     }
+    let thai = paddle_thai_loaded() || PaddleThaiRecognizer::models_present();
+    out.push(EngineStatus { id: "paddle-thai", available: thai, why_not: (!thai).then(thai_models_missing), program: None, version: None });
     out
 }
 
@@ -543,21 +579,43 @@ pub fn recognizers(settings: &OcrSettings) -> Result<Recognizers, String> {
     let configured = configured_tesseract(settings);
     let tesseract =
         if matches!(settings.engine, EngineChoice::Tesseract | EngineChoice::Auto) { tesseract_engine(configured.as_deref()) } else { None };
+    let want_thai = settings.engine == EngineChoice::PaddleThai || is_thai_language(&settings.language);
     let mut slot = ENGINES.lock().unwrap_or_else(|e| e.into_inner());
-    let cache = slot.get_or_insert_with(|| EngineCache { ocrs: None });
-    if cache.ocrs.is_none() {
+    let cache = slot.get_or_insert_with(|| EngineCache { ocrs: None, paddle_thai: None });
+    if cache.ocrs.is_none() && !matches!(settings.engine, EngineChoice::PaddleThai | EngineChoice::Tesseract) {
         // Cheap to re-attempt while the models are missing; expensive work is cached forever.
         cache.ocrs = pdfcraft_ocr::OcrsRecognizer::find().ok().map(|r| Arc::new(r) as Arc<dyn Recognizer>);
     }
+    if want_thai && cache.paddle_thai.is_none() {
+        cache.paddle_thai = pdfcraft_ocr::PaddleThaiRecognizer::find().ok().map(|r| Arc::new(r) as Arc<dyn Recognizer>);
+    }
     let ocrs = cache.ocrs.clone();
+    let paddle_thai = cache.paddle_thai.clone();
     match settings.engine {
-        EngineChoice::Ocrs => Ok(Recognizers { primary: ocrs.ok_or_else(models_missing)?, secondary: None }),
+        EngineChoice::PaddleThai => Ok(Recognizers { primary: paddle_thai.ok_or_else(thai_models_missing)?, secondary: None }),
         EngineChoice::Tesseract => Ok(Recognizers { primary: tesseract.ok_or_else(tesseract_unavailable)?, secondary: None }),
-        EngineChoice::Auto => match (ocrs, tesseract) {
-            (Some(p), s) => Ok(Recognizers { primary: p, secondary: s }),
-            (None, Some(p)) => Ok(Recognizers { primary: p, secondary: None }),
-            (None, None) => Err(models_missing()),
-        },
+        EngineChoice::Ocrs => {
+            if is_thai_language(&settings.language) {
+                Ok(Recognizers { primary: paddle_thai.ok_or_else(thai_models_missing)?, secondary: None })
+            } else {
+                Ok(Recognizers { primary: ocrs.ok_or_else(models_missing)?, secondary: None })
+            }
+        }
+        EngineChoice::Auto => {
+            if is_thai_language(&settings.language) {
+                match (paddle_thai, tesseract) {
+                    (Some(p), _) => Ok(Recognizers { primary: p, secondary: None }),
+                    (None, Some(t)) => Ok(Recognizers { primary: t, secondary: None }),
+                    (None, None) => Err(thai_models_missing()),
+                }
+            } else {
+                match (ocrs, tesseract) {
+                    (Some(p), s) => Ok(Recognizers { primary: p, secondary: s }),
+                    (None, Some(p)) => Ok(Recognizers { primary: p, secondary: None }),
+                    (None, None) => Err(models_missing()),
+                }
+            }
+        }
     }
 }
 
@@ -579,17 +637,56 @@ fn models_missing() -> String {
     pdfcraft_ocr::OcrError::NoModels.to_string()
 }
 
-/// Whether recognition can run at all: the ocrs models are installed, or (off the web) a
-/// Tesseract program is found. This may run the Tesseract probe (a process, cached) and so
-/// waits for it: tools and tests call it; the UI asks [`engine_unavailable_reason`], which
-/// never waits.
+/// Why the offline Thai engine cannot run, named for users without developer commands.
+fn thai_models_missing() -> String {
+    "Thai text recognition models are missing: check the models folder or PDFCRAFT_MODELS".into()
+}
+
+/// Whether default recognition can run: the ocrs models are installed, or (off the web) a
+/// Tesseract program is found. (Offline Thai availability is checked separately via
+/// [`thai_available`], [`engines_status`], and [`engine_unavailable_reason`], so callers gating
+/// `en` default jobs never mistake Thai-only installs for English `ocrs`.)
 pub fn available() -> bool {
     let configured = std::env::var_os("PDFCRAFT_TESSERACT").map(|v| v.to_string_lossy().into_owned());
     ocrs_loaded() || Models::find().is_some() || tesseract_engine(configured.as_deref()).is_some()
 }
 
-/// Why `engine` cannot run right now, named for the UI's tooltips (the Engine dropdown
-/// disables the choice with this text); `None` when it can. The app UI has no Tesseract
+/// Whether offline Thai text recognition (`paddle-thai`) has its models installed or loaded.
+pub fn thai_available() -> bool {
+    paddle_thai_loaded() || PaddleThaiRecognizer::models_present()
+}
+
+/// Pure availability decision for tests and [`engine_unavailable_reason_for`].
+fn unavailability_for(engine: EngineChoice, language: &str, ocrs: bool, thai: bool, tesseract: Result<(), String>) -> Option<String> {
+    let thai_lang = is_thai_language(language);
+    match engine {
+        EngineChoice::Ocrs => {
+            if thai_lang {
+                (!thai).then(thai_models_missing)
+            } else {
+                (!ocrs).then(models_missing)
+            }
+        }
+        EngineChoice::PaddleThai => (!thai).then(thai_models_missing),
+        EngineChoice::Tesseract => tesseract.err(),
+        EngineChoice::Auto => {
+            if thai_lang {
+                match (thai, tesseract) {
+                    (true, _) | (false, Ok(())) => None,
+                    (false, Err(why)) => Some(format!("{}; {why}", thai_models_missing())),
+                }
+            } else {
+                match (ocrs, tesseract) {
+                    (true, _) | (false, Ok(())) => None,
+                    (false, Err(why)) => Some(format!("{}; {why}", models_missing())),
+                }
+            }
+        }
+    }
+}
+
+/// Why `engine` cannot run for `language` right now, named for the UI's tooltips (the Engine
+/// dropdown disables the choice with this text); `None` when it can. The app UI has no Tesseract
 /// location field of its own, so this judges the environment variable, exactly like
 /// [`available`] (no tool takes a per-job location either; `OcrSettings::tesseract_path` is
 /// for library callers, and [`recognizers`] validates it on its own).
@@ -598,8 +695,9 @@ pub fn available() -> bool {
 /// cached ([`NEGATIVE_TTL`] for a missing engine, refreshed in the background), and until the
 /// first Tesseract probe lands the choice reads as "still checking" (see
 /// [`engine_probe_running`], to ask for another frame meanwhile).
-pub fn engine_unavailable_reason(engine: EngineChoice) -> Option<String> {
+pub fn engine_unavailable_reason_for(engine: EngineChoice, language: &str) -> Option<String> {
     let ocrs = models_installed_cached();
+    let thai = paddle_thai_loaded() || thai_models_installed_cached();
     #[cfg(not(target_arch = "wasm32"))]
     let tesseract = {
         let configured = std::env::var_os("PDFCRAFT_TESSERACT").map(|v| v.to_string_lossy().into_owned());
@@ -611,14 +709,13 @@ pub fn engine_unavailable_reason(engine: EngineChoice) -> Option<String> {
     };
     #[cfg(target_arch = "wasm32")]
     let tesseract: Result<(), String> = Err(tesseract_unavailable());
-    match engine {
-        EngineChoice::Ocrs => (!ocrs).then(models_missing),
-        EngineChoice::Tesseract => tesseract.err(),
-        EngineChoice::Auto => match (ocrs, tesseract) {
-            (true, _) | (false, Ok(())) => None,
-            (false, Err(why)) => Some(format!("{}; {why}", models_missing())),
-        },
-    }
+    unavailability_for(engine, language, ocrs, thai, tesseract)
+}
+
+/// Why `engine` cannot run for the default `"en"` language right now; prefer
+/// [`engine_unavailable_reason_for`] when a language choice is active.
+pub fn engine_unavailable_reason(engine: EngineChoice) -> Option<String> {
+    engine_unavailable_reason_for(engine, "en")
 }
 
 /// Why Tesseract cannot be chosen yet: its probe is still running in the background.
@@ -1402,10 +1499,13 @@ mod tests {
     #[test]
     fn engine_choice_parsing() {
         assert_eq!(EngineChoice::parse("tesseract"), EngineChoice::Tesseract);
+        assert_eq!(EngineChoice::parse("paddle-thai"), EngineChoice::PaddleThai);
+        assert_eq!(EngineChoice::parse(" THAI "), EngineChoice::PaddleThai);
         assert_eq!(EngineChoice::parse(" AUTO "), EngineChoice::Auto);
         assert_eq!(EngineChoice::parse("ocrs"), EngineChoice::Ocrs);
         assert_eq!(EngineChoice::parse("wat"), EngineChoice::Ocrs, "unknown names fall back to the default");
         assert_eq!(EngineChoice::default().name(), "ocrs");
+        assert_eq!(EngineChoice::PaddleThai.name(), "paddle-thai");
     }
 
     /// Automatic reads with the second engine when the first is unsure unless a strategy was
@@ -1414,6 +1514,7 @@ mod tests {
     fn automatic_defaults_to_the_confidence_weighted_strategy() {
         assert_eq!(EngineChoice::Auto.default_strategy(), MergeStrategy::ConfidenceWeighted);
         assert_eq!(EngineChoice::Ocrs.default_strategy(), MergeStrategy::PrimaryOnly);
+        assert_eq!(EngineChoice::PaddleThai.default_strategy(), MergeStrategy::PrimaryOnly);
         assert_eq!(EngineChoice::Tesseract.default_strategy(), MergeStrategy::PrimaryOnly);
     }
 
@@ -1690,6 +1791,29 @@ mod tests {
             Ok(r) => assert_eq!(r.primary.id(), "ocrs"),
             Err(e) => assert!(e.contains("models"), "{e}"),
         }
+    }
+
+    #[test]
+    fn unavailability_follows_the_selected_language() {
+        let no_tess = || Err("no tesseract".to_string());
+        // Thai-only install: Thai works with Built-in, PaddleThai, and Auto; English Auto/Built-in fail cleanly.
+        assert_eq!(unavailability_for(EngineChoice::Ocrs, "th", false, true, no_tess()), None);
+        assert_eq!(unavailability_for(EngineChoice::Ocrs, "th+en", false, true, no_tess()), None);
+        assert_eq!(unavailability_for(EngineChoice::Auto, "th", false, true, no_tess()), None);
+        assert_eq!(unavailability_for(EngineChoice::PaddleThai, "th", false, true, no_tess()), None);
+        assert!(unavailability_for(EngineChoice::Ocrs, "en", false, true, no_tess()).is_some());
+        assert!(unavailability_for(EngineChoice::Auto, "en", false, true, no_tess()).is_some());
+
+        // English-only install: English works; Thai with Built-in, PaddleThai, and Auto report missing Thai models.
+        assert_eq!(unavailability_for(EngineChoice::Ocrs, "en", true, false, no_tess()), None);
+        assert_eq!(unavailability_for(EngineChoice::Auto, "en", true, false, no_tess()), None);
+        assert!(unavailability_for(EngineChoice::Ocrs, "th", true, false, no_tess()).is_some_and(|w| w.contains("Thai")));
+        assert!(unavailability_for(EngineChoice::PaddleThai, "th+en", true, false, no_tess()).is_some_and(|w| w.contains("Thai")));
+        assert!(unavailability_for(EngineChoice::Auto, "th", true, false, no_tess()).is_some_and(|w| w.contains("Thai")));
+
+        // Tesseract alone makes Auto available for either language.
+        assert_eq!(unavailability_for(EngineChoice::Auto, "en", false, false, Ok(())), None);
+        assert_eq!(unavailability_for(EngineChoice::Auto, "th", false, false, Ok(())), None);
     }
 
     /// An ocrs-only choice never starts the Tesseract probe: the probe is a `--list-langs`
@@ -2387,5 +2511,87 @@ mod tests {
         }
         let errors = row[want.len()];
         assert!(errors * 100 <= want.len(), "{errors} word errors in {} words:\n{read}", want.len());
+    }
+
+    #[test]
+    fn thai_ocr_adds_searchable_unicode_text_layer_on_scanned_pdf() {
+        if !PaddleThaiRecognizer::models_present() {
+            eprintln!("skipped: Thai OCR models not installed");
+            return;
+        }
+        let font_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fonts/Sarabun-Regular.ttf");
+        if !font_path.is_file() {
+            eprintln!("skipped: Sarabun-Regular.ttf not installed at {}", font_path.display());
+            return;
+        }
+        let font_bytes = std::fs::read(font_path).unwrap();
+        let phrase = "ทดสอบสแกนเอกสารภาษาไทย ๒๕๖๙ / 2569";
+        let px_size = 44.0f64;
+        let shaped = pdfcraft_fonts::source_shaping::shape(&font_bytes, phrase).unwrap();
+        let pad = (px_size * 0.75).ceil() as i32;
+        let width = ((shaped.advance * px_size).ceil() as i32 + pad * 2).max(64) as u32;
+        let height = ((px_size * 2.5).ceil() as i32 + pad * 2).max(64) as u32;
+        let baseline_y = f64::from(pad) + px_size * 1.4;
+        let mut rgba = vec![255u8; (width * height * 4) as usize];
+        let mut polys: Vec<Vec<[f64; 2]>> = Vec::new();
+        for glyph in &shaped.glyphs {
+            let outline = pdfcraft_fonts::face_glyph(&font_bytes, glyph.id.to_u32()).unwrap();
+            let ox = f64::from(pad) + glyph.position[0] * px_size;
+            let oy = baseline_y - glyph.position[1] * px_size;
+            for contour in &outline.contours {
+                polys.push(contour.iter().map(|p| [ox + p[0] * px_size, oy - p[1] * px_size]).collect());
+            }
+        }
+        for py in 0..height {
+            for px in 0..width {
+                let mut hits = 0u8;
+                for sy in [0.25, 0.75] {
+                    for sx in [0.25, 0.75] {
+                        let x = f64::from(px) + sx;
+                        let y = f64::from(py) + sy;
+                        let mut inside = false;
+                        for poly in &polys {
+                            let n = poly.len();
+                            if n < 3 {
+                                continue;
+                            }
+                            let mut j = n - 1;
+                            for i in 0..n {
+                                let (xi, yi) = (poly[i][0], poly[i][1]);
+                                let (xj, yj) = (poly[j][0], poly[j][1]);
+                                if ((yi > y) != (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi) {
+                                    inside = !inside;
+                                }
+                                j = i;
+                            }
+                        }
+                        if inside {
+                            hits += 1;
+                        }
+                    }
+                }
+                if hits > 0 {
+                    let shade = (255.0 * (1.0 - f32::from(hits) / 4.0)).round().clamp(0.0, 255.0) as u8;
+                    let off = ((py * width + px) * 4) as usize;
+                    rgba[off] = shade;
+                    rgba[off + 1] = shade;
+                    rgba[off + 2] = shade;
+                }
+            }
+        }
+        let img = craft_image_codecs::Image::from_u8(width, height, craft_image_codecs::ChannelLayout::Rgba, rgba).unwrap();
+        let png = craft_image_codecs::encode(&img, craft_image_codecs::Format::Png, &craft_image_codecs::EncodeOptions::default()).unwrap();
+        let s = Session::new();
+        let scan = s.create_from_images(&[("thai.png".into(), png)]).unwrap();
+        let mut reader = Session::new();
+        let id = reader.open("thai-scan.pdf", None, scan, None).unwrap();
+        assert!(crate::tests::page_texts(&reader, id)[0].trim().is_empty(), "scanned page should start without text");
+
+        let pages = reader.recognize_text(id, &[], OcrSettings { language: "th".into(), ..Default::default() }).unwrap();
+        assert!(!pages.is_empty() && !pages[0].words.is_empty(), "expected recognized Thai words: {pages:?}");
+        let extracted = &crate::tests::page_texts(&reader, id)[0];
+        assert!(extracted.contains("ทดสอบสแกนเอกสารภาษาไทย"), "extracted PDF text missing Thai: {extracted:?}");
+        assert!(extracted.contains("๒๕๖๙"), "extracted PDF text missing Thai digits: {extracted:?}");
+        assert!(extracted.contains("2569"), "extracted PDF text missing Arabic digits: {extracted:?}");
     }
 }

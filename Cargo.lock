@@ -6376,6 +6376,7 @@ dependencies = [
  "pdfcraft-print",
  "pdfcraft-redact",
  "pdfcraft-render",
+ "pdfcraft-scan",
  "pdfcraft-sign",
  "pdfcraft-testkit",
  "pdfcraft-xfa",
@@ -6626,6 +6627,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "pdfcraft-scan"
+version = "0.23.2"
+dependencies = [
+ "craft-image-codecs",
+ "craft-xml",
+ "pdfcraft-cos",
+ "pdfcraft-create",
+ "pdfcraft-scan-wia",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "pdfcraft-scan-wia"
+version = "0.23.2"
+dependencies = [
+ "thiserror 2.0.21",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "pdfcraft-sign"
 version = "0.23.2"
 dependencies = [
@@ -6686,6 +6710,7 @@ dependencies = [
  "craft-quit",
  "craft-ui",
  "craft-update",
+ "ed25519-dalek",
  "edit-session",
  "eframe",
  "egui",
@@ -6707,6 +6732,7 @@ dependencies = [
  "pdfcraft-ocr",
  "pdfcraft-platform",
  "pdfcraft-render",
+ "pdfcraft-scan",
  "pdfcraft-xfa",
  "plist",
  "proptest",
@@ -6719,6 +6745,7 @@ dependencies = [
  "tempfile",
  "toml",
  "unicode-bidi",
+ "ureq",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

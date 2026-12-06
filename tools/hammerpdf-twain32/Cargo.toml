@@ -1,0 +1,30 @@
+[package]
+name = "hammerpdf-twain32"
+description = "32-bit Windows TWAIN 1.9/2.x scanner bridge for HammerPDF"
+version = "0.23.2"
+edition = "2024"
+authors = ["armmerhammer-oss"]
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+
+[dependencies]
+png = "0.18.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[lints.clippy]
+cognitive_complexity = "deny"
+too_many_arguments = "deny"
+wildcard_imports = "deny"

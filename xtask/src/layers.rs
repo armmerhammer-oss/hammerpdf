@@ -52,6 +52,7 @@ pub const TABLE: &[(&str, Class)] = &[
     ("js", Class::Layer(3)),
     ("xfa", Class::Layer(3)),
     ("ml", Class::Layer(3)),
+    ("scan-wia", Class::Layer(3)),
     // L4 features
     ("edit", Class::Layer(4)),
     ("organize", Class::Layer(4)),
@@ -62,6 +63,7 @@ pub const TABLE: &[(&str, Class)] = &[
     ("sign", Class::Layer(4)),
     ("ocr", Class::Layer(4)),
     ("create", Class::Layer(4)),
+    ("scan", Class::Layer(4)),
     ("export", Class::Layer(4)),
     ("optimize", Class::Layer(4)),
     ("preflight", Class::Layer(4)),
@@ -104,6 +106,7 @@ pub const SIDEWAYS: &[(&str, &str)] = &[
     ("a11y", "preflight"),
     ("prepress", "preflight"),
     ("export", "ocr"),
+    ("scan", "create"),
     ("sign", "security"),
     ("ui-egui", "ui-common"),
     ("ui-egui", "platform"),

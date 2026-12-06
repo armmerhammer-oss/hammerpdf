@@ -26,11 +26,11 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=delayimp.lib");
     }
     let mut res = winresource::WindowsResource::new();
-    res.set("ProductName", "PdfCraft")
-        .set("FileDescription", "PdfCraft command-line tool")
-        .set("LegalCopyright", "Copyright (c) the PdfCraft contributors. MIT OR Apache-2.0.")
-        .set("OriginalFilename", "pdfcraft-cli.exe")
-        .set("InternalName", "pdfcraft-cli");
+    res.set("ProductName", "HammerPDF")
+        .set("FileDescription", "HammerPDF command-line tool")
+        .set("LegalCopyright", "Copyright (c) armmerhammer-oss and the PdfCraft contributors. MIT OR Apache-2.0.")
+        .set("OriginalFilename", "hammerpdf-cli.exe")
+        .set("InternalName", "hammerpdf-cli");
     if let Err(e) = res.compile() {
         if std::env::var_os("PDFCRAFT_REQUIRE_WINRES").is_some() {
             println!("cargo::error=embedding Windows resources failed: {e}");

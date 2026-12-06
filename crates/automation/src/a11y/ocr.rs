@@ -23,9 +23,10 @@ impl Automation {
         if let Some(e) = a.opt_str("engine")? {
             settings.engine = match e.trim().to_ascii_lowercase().as_str() {
                 "ocrs" => EngineChoice::Ocrs,
+                "paddle-thai" | "paddle_thai" | "thai" => EngineChoice::PaddleThai,
                 "tesseract" => EngineChoice::Tesseract,
                 "auto" | "automatic" | "ensemble" => EngineChoice::Auto,
-                other => return Err(ToolError::InvalidArgs(format!("unsupported engine {other:?} (ocrs, tesseract or auto)"))),
+                other => return Err(ToolError::InvalidArgs(format!("unsupported engine {other:?} (ocrs, paddle-thai, tesseract or auto)"))),
             };
         }
         settings.strategy = match a.opt_str("strategy")? {
@@ -498,9 +499,9 @@ impl Automation {
         // Updating sorts, lower-cases and rewrites the file, so this tool names dictionary files only:
         // pointed at `.env` or a README it would corrupt it.
         let file = std::path::Path::new(a.str("path")?).file_name().and_then(|n| n.to_str()).unwrap_or("");
-        let plain = file.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+        let plain = file.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '+'));
         if file.len() > 64 || !plain || !file.starts_with("ocr-dictionary") || !file.ends_with(".txt") {
-            return Err(failed("path must name a dictionary file: ocr-dictionary-<language>.txt (letters, digits, '-', '_' and '.' only)"));
+            return Err(failed("path must name a dictionary file: ocr-dictionary-<language>.txt (letters, digits, '-', '_', '+' and '.' only)"));
         }
         let path = self.resolve(a.str("path")?, writing)?;
         let mut input = String::new();
@@ -589,5 +590,41 @@ mod shared_output_name_tests {
         let dot = shared_file_names(&targets(&["scan.pdf", "scan.pdf."]));
         assert_eq!(case.len(), if cfg!(any(windows, target_os = "macos")) { 2 } else { 0 }, "{case:?}");
         assert_eq!(dot.len(), if cfg!(windows) { 2 } else { 0 }, "{dot:?}");
+    }
+
+    #[test]
+    fn thai_language_and_engine_parse_and_appear_in_status() {
+        let auto = crate::Automation::new();
+        for (lang, engine, expected_engine) in [
+            ("th", "ocrs", pdfcraft_engine::ocr::EngineChoice::Ocrs),
+            ("th+en", "paddle-thai", pdfcraft_engine::ocr::EngineChoice::PaddleThai),
+            ("en", "thai", pdfcraft_engine::ocr::EngineChoice::PaddleThai),
+        ] {
+            let val = serde_json::json!({ "language": lang, "engine": engine });
+            let args = crate::Args(&val);
+            let settings = auto.ocr_settings(&args).unwrap();
+            assert_eq!(settings.language, lang);
+            assert_eq!(settings.engine, expected_engine);
+        }
+        let status = auto.ocr_status().unwrap();
+        let langs = status["languages"].as_array().unwrap();
+        assert!(langs.iter().any(|l| l["code"] == "th"), "{status}");
+        assert!(langs.iter().any(|l| l["code"] == "th+en"), "{status}");
+        let engines = status["engines"].as_array().unwrap();
+        assert!(engines.iter().any(|e| e["id"] == "paddle-thai"), "{status}");
+    }
+
+    #[test]
+    fn ocr_dictionary_allows_th_plus_en_filename() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut auto = crate::Automation::new().with_root(dir.path()).unwrap();
+        let write_val = serde_json::json!({ "path": "ocr-dictionary-th+en.txt", "add": ["HammerPDF"] });
+        let written = auto.ocr_dictionary(&crate::Args(&write_val)).unwrap();
+        assert_eq!(written["count"], 1, "{written}");
+        assert_eq!(written["words"], serde_json::json!(["hammerpdf"]));
+
+        let read_val = serde_json::json!({ "path": "ocr-dictionary-th+en.txt" });
+        let read_back = auto.ocr_dictionary(&crate::Args(&read_val)).unwrap();
+        assert_eq!(read_back["words"], serde_json::json!(["hammerpdf"]));
     }
 }

@@ -251,7 +251,7 @@ fn check(root: &Path, docs: &Documents, attribution: &assets::Manifest) -> Vec<S
 
 fn check_model_metadata(attribution: &assets::Manifest, problems: &mut Vec<String>) {
     let mut model_paths = BTreeSet::new();
-    for f in attribution.fetched.iter().filter(|f| f.kind == "model") {
+    for f in attribution.fetched.iter().filter(|f| matches!(f.kind.as_str(), "model" | "model-thai")) {
         if [f.title.as_str(), &f.author, &f.source, &f.usage, &f.licence].iter().any(|v| v.trim().is_empty())
             || !hash(&f.sha256)
             || !hash(&f.licence_sha256)
