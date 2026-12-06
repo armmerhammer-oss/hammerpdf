@@ -124,7 +124,7 @@
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="HammerPDF">
         <Directory Id="ModelsFolder" Name="models" />
-        <Directory Id="FontsFolder" Name="fonts" />
+        <Directory Id="HammerPdfFontsFolder" Name="fonts" />
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
@@ -270,7 +270,7 @@
     </ComponentGroup>
 
     <!-- SIL OFL 1.1 Thai font bundle + manifest.txt + OFL-*.txt notices -->
-    <ComponentGroup Id="HammerPdfFonts" Directory="FontsFolder">
+    <ComponentGroup Id="HammerPdfFonts" Directory="HammerPdfFontsFolder">
       <Files Include="$(var.FontsDir)\**" />
     </ComponentGroup>
   </Fragment>

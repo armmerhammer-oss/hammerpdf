@@ -286,6 +286,15 @@ jobs:
           draft: false
           prerelease: ${{ contains(steps.meta.outputs.version, '-') }}
           generate_release_notes: true
+          body: |
+            ## HammerPDF ${{ steps.meta.outputs.version }} (Windows x64)
+
+            - **Installer (`HammerPDF-${{ steps.meta.outputs.version }}-windows-x64.msi`)**: Standard Windows installer (`Per-User` default or `All-Users`, Start Menu & Desktop shortcuts, `.pdf` file association, clean uninstall).
+            - **Portable (`HammerPDF-${{ steps.meta.outputs.version }}-windows-x64-portable.zip`)**: Standalone portable archive with `HammerPDF.exe`, `hammerpdf-cli.exe`, `hammerpdf-twain32.exe`, offline Thai OCR models, SIL OFL 1.1 Thai fonts, and `portable.txt`.
+            - **Checksums**: Verified in `SHA256SUMS.txt`.
+
+            ---
+            Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See [SIGNING_POLICY.md](https://github.com/armmerhammer-oss/hammerpdf/blob/main/SIGNING_POLICY.md) and [PRIVACY.md](https://github.com/armmerhammer-oss/hammerpdf/blob/main/PRIVACY.md).
           files: |
             hammerpdf/dist/release/HammerPDF-*.msi
             hammerpdf/dist/release/HammerPDF-*-portable.zip
