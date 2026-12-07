@@ -120,25 +120,25 @@ function Test-HammerPdfMsi([string] $MsiPath) {
       }
     }
 
-    $productName = & $readScalar "SELECT Value FROM Property WHERE Property = 'ProductName'"
+    $productName = & $readScalar 'SELECT `Value` FROM `Property` WHERE `Property` = ''ProductName'''
     if ($productName -cne 'HammerPDF') { throw "Unexpected MSI ProductName: '$productName'" }
 
-    $manufacturer = & $readScalar "SELECT Value FROM Property WHERE Property = 'Manufacturer'"
+    $manufacturer = & $readScalar 'SELECT `Value` FROM `Property` WHERE `Property` = ''Manufacturer'''
     if ($manufacturer -cne 'armmerhammer-oss') { throw "Unexpected MSI Manufacturer: '$manufacturer'" }
 
-    $upgradeCode = (& $readScalar "SELECT Value FROM Property WHERE Property = 'UpgradeCode'").Trim('{}')
+    $upgradeCode = (& $readScalar 'SELECT `Value` FROM `Property` WHERE `Property` = ''UpgradeCode''').Trim('{}')
     if ($upgradeCode -eq 'EA00C367-7270-4C50-9D8B-A7A5C88AD27F') {
       throw 'MSI UpgradeCode must not reuse upstream PdfCraft UpgradeCode'
     }
 
-    $allUsers = & $readScalar "SELECT Value FROM Property WHERE Property = 'ALLUSERS'"
-    $perUser = & $readScalar "SELECT Value FROM Property WHERE Property = 'MSIINSTALLPERUSER'"
+    $allUsers = & $readScalar 'SELECT `Value` FROM `Property` WHERE `Property` = ''ALLUSERS'''
+    $perUser = & $readScalar 'SELECT `Value` FROM `Property` WHERE `Property` = ''MSIINSTALLPERUSER'''
     if ($allUsers -ne '2' -or $perUser -ne '1') {
       throw "Expected perUserOrMachine dual-scope properties (ALLUSERS=2, MSIINSTALLPERUSER=1), got ALLUSERS='$allUsers' MSIINSTALLPERUSER='$perUser'"
     }
 
     $fileNames = New-Object System.Collections.Generic.HashSet[string] ([System.StringComparer]::OrdinalIgnoreCase)
-    $fileView = $database.OpenView('SELECT FileName FROM File')
+    $fileView = $database.OpenView('SELECT `FileName` FROM `File`')
     try {
       [void]$fileView.Execute()
       while ($null -ne ($rec = $fileView.Fetch())) {
@@ -177,7 +177,7 @@ function Test-HammerPdfMsi([string] $MsiPath) {
       }
     }
 
-    $defaultPdf = & $readScalar "SELECT Registry FROM Registry WHERE Key = 'Software\Classes\.pdf' AND Name IS NULL"
+    $defaultPdf = & $readScalar 'SELECT `Registry` FROM `Registry` WHERE `Key` = ''Software\Classes\.pdf'' AND `Name` IS NULL'
     if ($defaultPdf) {
       throw 'MSI must not overwrite the existing default handler for .pdf'
     }
@@ -363,9 +363,8 @@ Invoke-Native 'sign MSI' {
 
 $ZipOut = Join-Path $DistDir "HammerPDF-$Version-windows-$Arch-portable.zip"
 Remove-Item -LiteralPath $ZipOut -Force -ErrorAction SilentlyContinue
-Invoke-Native 'Compress-Archive portable bundle' {
-  Compress-Archive -Path $BundleDir -DestinationPath $ZipOut -CompressionLevel Optimal
-}
+Write-Output '==> Compress-Archive portable bundle'
+Compress-Archive -Path $BundleDir -DestinationPath $ZipOut -CompressionLevel Optimal
 
 # Smoke-test CLI
 Invoke-Native 'hammerpdf-cli --version' {

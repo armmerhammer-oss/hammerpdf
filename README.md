@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  Free code signing provided by <a href="https://signpath.io/">SignPath.io</a>, certificate by <a href="https://signpath.org/">SignPath Foundation</a> ·
+  <a href="docs/MICROSOFT-STORE-SETUP.md">Microsoft Store MSIX Guide</a> ·
   <a href="SIGNING_POLICY.md">Signing Policy</a> ·
   <a href="PRIVACY.md">Privacy Policy</a>
 </p>

@@ -29,7 +29,7 @@ env:
 
 jobs:
   windows-x64:
-    name: Build & Package Windows x64 (MSI + Portable)
+    name: Build & Package Windows x64 (MSI + MSIX + Portable)
     runs-on: windows-latest
     timeout-minutes: 90
 
@@ -192,6 +192,22 @@ jobs:
             -SignPathStagingDir dist/signpath-unsigned
           if ($LASTEXITCODE -ne 0) { throw 'hammerpdf-package.ps1 failed' }
 
+      - name: Package Microsoft Store MSIX
+        shell: pwsh
+        working-directory: hammerpdf
+        env:
+          HAMMERPDF_VERSION: ${{ steps.meta.outputs.version }}
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          ./packaging/windows/hammerpdf-msix.ps1 `
+            -BundleDir dist/HammerPDF-win-x64 `
+            -OutDir dist/release `
+            -Version ${{ steps.meta.outputs.version }} `
+            -UpdateChecksums
+          if ($LASTEXITCODE -ne 0) { throw 'hammerpdf-msix.ps1 failed' }
+
       - name: Upload unsigned artifacts for SignPath submission
         id: upload_unsigned
         uses: actions/upload-artifact@v4
@@ -236,6 +252,9 @@ jobs:
         working-directory: hammerpdf
         env:
           HAMMERPDF_VERSION: ${{ steps.meta.outputs.version }}
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
         run: |
           $signedDir = 'dist/signed'
           $bundleDir = 'dist/HammerPDF-win-x64'
@@ -258,17 +277,24 @@ jobs:
           if ([string]$msiSig.Status -cne 'Valid') { throw "Invalid Authenticode signature on $($signedMsi.FullName): $($msiSig.Status)" }
           Copy-Item -LiteralPath $signedMsi.FullName -Destination (Join-Path $distDir $msiName) -Force
 
+          ./packaging/windows/hammerpdf-msix.ps1 `
+            -BundleDir $bundleDir `
+            -OutDir $distDir `
+            -Version $env:HAMMERPDF_VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'hammerpdf-msix.ps1 failed after signing' }
+
+          $msixName = "HammerPDF-$($env:HAMMERPDF_VERSION)-windows-x64.msix"
           $zipOut = Join-Path $distDir "HammerPDF-$($env:HAMMERPDF_VERSION)-windows-x64-portable.zip"
           Remove-Item -LiteralPath $zipOut -Force -ErrorAction SilentlyContinue
           Compress-Archive -Path $bundleDir -DestinationPath $zipOut -CompressionLevel Optimal
 
           $lines = New-Object System.Collections.Generic.List[string]
-          foreach ($file in @((Join-Path $distDir $msiName), $zipOut)) {
+          foreach ($file in @((Join-Path $distDir $msiName), (Join-Path $distDir $msixName), $zipOut)) {
             $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
             $lines.Add("$hash  $(Split-Path -Leaf $file)")
           }
           [System.IO.File]::WriteAllLines((Join-Path $distDir 'SHA256SUMS.txt'), $lines.ToArray(), [System.Text.UTF8Encoding]::new($false))
-          Write-Output 'Signed MSI and portable ZIP finalized with SHA256SUMS.txt'
+          Write-Output 'Signed MSI, MSIX, and portable ZIP finalized with SHA256SUMS.txt'
 
       - name: Upload final release artifacts
         uses: actions/upload-artifact@v4
@@ -290,12 +316,14 @@ jobs:
             ## HammerPDF ${{ steps.meta.outputs.version }} (Windows x64)
 
             - **Installer (`HammerPDF-${{ steps.meta.outputs.version }}-windows-x64.msi`)**: Standard Windows installer (`Per-User` default or `All-Users`, Start Menu & Desktop shortcuts, `.pdf` file association, clean uninstall).
+            - **Microsoft Store Package (`HammerPDF-${{ steps.meta.outputs.version }}-windows-x64.msix`)**: Win32 `runFullTrust` MSIX package ready for Microsoft Partner Center submission (Microsoft signs the package upon Store certification for zero SmartScreen warnings; see [docs/MICROSOFT-STORE-SETUP.md](https://github.com/armmerhammer-oss/hammerpdf/blob/main/docs/MICROSOFT-STORE-SETUP.md)).
             - **Portable (`HammerPDF-${{ steps.meta.outputs.version }}-windows-x64-portable.zip`)**: Standalone portable archive with `HammerPDF.exe`, `hammerpdf-cli.exe`, `hammerpdf-twain32.exe`, offline Thai OCR models, SIL OFL 1.1 Thai fonts, and `portable.txt`.
             - **Checksums**: Verified in `SHA256SUMS.txt`.
 
             ---
-            Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See [SIGNING_POLICY.md](https://github.com/armmerhammer-oss/hammerpdf/blob/main/SIGNING_POLICY.md) and [PRIVACY.md](https://github.com/armmerhammer-oss/hammerpdf/blob/main/PRIVACY.md).
+            Signing & privacy details: [SIGNING_POLICY.md](https://github.com/armmerhammer-oss/hammerpdf/blob/main/SIGNING_POLICY.md) · [PRIVACY.md](https://github.com/armmerhammer-oss/hammerpdf/blob/main/PRIVACY.md)
           files: |
             hammerpdf/dist/release/HammerPDF-*.msi
+            hammerpdf/dist/release/HammerPDF-*.msix
             hammerpdf/dist/release/HammerPDF-*-portable.zip
             hammerpdf/dist/release/SHA256SUMS.txt
