@@ -11,8 +11,8 @@ repository.workspace = true
 thiserror = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
-windows-core = "0.62.2"
-windows = { version = "0.62.2", features = [
+windows-core = "0.101.0"
+windows = { version = "0.101.0", features = [
     "Win32_Devices_Fax",
     "Win32_Devices_ImageAcquisition",
     "Win32_Foundation",
