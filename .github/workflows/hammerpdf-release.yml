@@ -31,7 +31,7 @@ jobs:
   windows-x64:
     name: Build & Package Windows x64 (MSI + MSIX + Portable)
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
 
     steps:
       - name: Harden runner

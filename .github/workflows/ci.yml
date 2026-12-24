@@ -61,5 +61,8 @@ jobs:
         cargo xtask ci
       # Windows checks what differs by platform: the build (with resources) and the tests. Clippy
       # runs on Linux in `cargo xtask ci`; lints don't differ by platform.
+      # The 32-bit TWAIN helper is a workspace of its own; pdfcraft-scan's host test runs the real one.
       windows-command: |
+        rustup target add i686-pc-windows-msvc
+        cargo build --locked --manifest-path tools/hammerpdf-twain32/Cargo.toml --target i686-pc-windows-msvc --target-dir tools/hammerpdf-twain32/target
         cargo test --workspace --locked
