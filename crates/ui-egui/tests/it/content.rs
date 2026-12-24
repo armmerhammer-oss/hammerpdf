@@ -23,7 +23,11 @@ fn harness_bytes(bytes: Vec<u8>) -> Harness<'static, PdfCraftApp> {
 }
 
 fn harness_bytes_with_step_dt(bytes: Vec<u8>, step_dt: f32) -> Harness<'static, PdfCraftApp> {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_step_dt(step_dt).build_eframe(move |cc| {
+    harness_bytes_sized(bytes, egui::vec2(1400.0, 900.0), step_dt)
+}
+
+fn harness_bytes_sized(bytes: Vec<u8>, size: egui::Vec2, step_dt: f32) -> Harness<'static, PdfCraftApp> {
+    let mut h = Harness::builder().with_size(size).with_step_dt(step_dt).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::new_app();
@@ -983,7 +987,8 @@ fn a_resized_added_picture_shows_only_at_its_new_size() {
 #[test]
 fn added_picture_resizes_repeatedly_and_drags_back_from_out_of_bounds_without_smear() {
     let _gpu = gpu();
-    let mut h = harness();
+    // Taller than usual: the sponsor bar at the bottom would cover the handles and the picture at the page's lower edge.
+    let mut h = harness_bytes_sized(include_bytes!("../data/form.pdf").to_vec(), egui::vec2(1400.0, 1000.0), 0.25);
     assert!(h.execute("edit.edit_text"));
     h.run_steps(2);
     let img = craft_image_codecs::Image::from_u8(60, 60, craft_image_codecs::ChannelLayout::Rgb, [200u8, 30, 30].repeat(3600)).unwrap();

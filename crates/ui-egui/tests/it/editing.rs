@@ -4868,7 +4868,8 @@ fn editing_existing_form_artwork_on_the_page() {
 }
 
 fn check_existing_artwork(name: &'static str, bytes: Vec<u8>) {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
+    // 28 pt taller than usual for the sponsor bar, so the middle of the page is where it was without it.
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 928.0)).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::new_app();

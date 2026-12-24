@@ -5204,7 +5204,8 @@ fn edit_delete_from_a_native_menu_under_the_full_screen_prompt_leaves_the_commen
 #[test]
 fn properties_dialog_makes_the_text_box_font_size_default() {
     let blue = [0.0, 0.47, 0.84];
-    let mut h = harness(|_| {});
+    // 28 pt taller than usual for the sponsor bar, so every point clicked below is on screen.
+    let mut h = harness_with_size(TEXT_FIXTURE.to_vec(), egui::vec2(1400.0, 928.0), |_| {});
     let font_size_of_last = |h: &Harness<'static, PdfCraftApp>| {
         let s = h.state();
         let doc = s.session.get(s.views[0].id).unwrap();
@@ -5244,7 +5245,7 @@ fn properties_dialog_makes_the_text_box_font_size_default() {
 
         // The default survives a restart.
         let saved = h.state().settings_snapshot();
-        let mut fresh = harness(move |app| {
+        let mut fresh = harness_with_size(TEXT_FIXTURE.to_vec(), egui::vec2(1400.0, 928.0), move |app| {
             app.apply_settings(&saved);
             app.set_option(&egui::Context::default(), "quick", quick).unwrap();
         });

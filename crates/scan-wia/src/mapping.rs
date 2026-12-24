@@ -50,6 +50,8 @@ pub fn paper_extents_px(paper: WiaPaperSize, dpi: u32) -> Option<(i32, i32)> {
 }
 
 /// Recomputes target paper extents when the scanner driver clamps `WIA_IPS_XRES` / `WIA_IPS_YRES`.
+/// Only the Windows acquisition code calls it; the tests check it on every platform.
+#[cfg(any(windows, test))]
 pub(crate) fn recompute_extents_for_dpi(paper: WiaPaperSize, mapped: &WiaPropertyMapping, x_res: i32, y_res: i32) -> Option<(i32, i32)> {
     if x_res == mapped.x_res && y_res == mapped.y_res {
         return Some((mapped.x_extent?, mapped.y_extent?));

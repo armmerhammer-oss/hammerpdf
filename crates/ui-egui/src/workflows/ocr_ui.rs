@@ -563,8 +563,11 @@ impl PdfCraftApp {
             return Err(why);
         }
         #[cfg(target_arch = "wasm32")]
-        if self.web_models_missing(self.ocr_draft.engine, &self.ocr_draft.language) {
-            return Err(tl!("Downloading the text recognition models…").to_string());
+        {
+            let language = self.ocr_draft.language.clone();
+            if self.web_models_missing(self.ocr_draft.engine, &language) {
+                return Err(tl!("Downloading the text recognition models…").to_string());
+            }
         }
         let d = &self.ocr_draft;
         let pages: Vec<usize> = match d.pages {

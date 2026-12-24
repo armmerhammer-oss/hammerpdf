@@ -208,7 +208,7 @@ mod tests {
 
     use super::{
         WiaAcquireOptions, WiaColorMode, WiaError, WiaImageFormat, WiaPaperSize, WiaSource, acquire_wia_pages, detect_image_format,
-        list_wia_scanners, map_wia_properties, normalize_dib_to_bmp, props, snap_i32_to_range,
+        map_wia_properties, normalize_dib_to_bmp, props, snap_i32_to_range,
     };
 
     #[test]
@@ -276,9 +276,9 @@ mod tests {
     #[test]
     fn test_wia_discover_does_not_panic_when_no_scanner_connected() {
         // Call twice on the same thread to also verify STA COM init/uninit never leaks or breaks reuse.
-        let first = list_wia_scanners();
+        let first = super::list_wia_scanners();
         assert!(first.is_ok(), "WIA discovery must succeed safely even when 0 scanners are connected: {first:?}");
-        let second = list_wia_scanners();
+        let second = super::list_wia_scanners();
         assert!(second.is_ok(), "Repeated WIA discovery must succeed cleanly: {second:?}");
     }
 
