@@ -25,6 +25,7 @@ impl ScanManager {
             manager.register(crate::twain32::Twain32Backend::default());
         }
         manager.register(crate::escl::EsclBackend::default());
+        manager.register(crate::wsd::WsdBackend::default());
         manager
     }
 
@@ -49,13 +50,16 @@ impl ScanManager {
     }
 
     /// Discovers devices from all registered backends and also collects per-backend failures.
+    ///
+    /// Backends run concurrently because each one waits on its own driver or network timeout;
+    /// results are still merged in registration order.
     pub fn discover_all_with_errors(&self) -> (Vec<ScanDevice>, Vec<(ScanBackendKind, ScanError)>) {
         let mut devices = Vec::new();
         let mut errors = Vec::new();
         let mut seen: HashSet<(ScanBackendKind, String)> = HashSet::new();
 
-        for backend in &self.backends {
-            match backend.discover() {
+        for (backend, result) in self.backends.iter().zip(self.run_discovery()) {
+            match result {
                 Ok(found) => {
                     for mut dev in found {
                         if !seen.insert((dev.backend, dev.id.clone())) {
@@ -69,6 +73,23 @@ impl ScanManager {
             }
         }
         (devices, errors)
+    }
+
+    /// Runs every backend's discovery and returns one result per backend, in registration order.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn run_discovery(&self) -> Vec<Result<Vec<ScanDevice>, ScanError>> {
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = self.backends.iter().map(|backend| scope.spawn(move || backend.discover())).collect();
+            handles
+                .into_iter()
+                .map(|handle| handle.join().unwrap_or_else(|_| Err(ScanError::Backend("scanner discovery stopped unexpectedly".into()))))
+                .collect()
+        })
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn run_discovery(&self) -> Vec<Result<Vec<ScanDevice>, ScanError>> {
+        self.backends.iter().map(|backend| backend.discover()).collect()
     }
 
     /// Runs a scan request against the matching registered backend.
@@ -122,7 +143,7 @@ fn format_device_name(name: &str, backend: ScanBackendKind) -> String {
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Condvar, Mutex};
     use std::time::Duration;
 
     use super::ScanManager;
@@ -254,6 +275,69 @@ mod tests {
         let cancelled = cancel_events.lock().unwrap();
         assert!(matches!(cancelled.last(), Some(ScanEvent::Cancelled)), "expected Cancelled event: {cancelled:?}");
         assert_eq!(cancelled.iter().filter(|e| matches!(e, ScanEvent::Page(_))).count(), 1);
+    }
+
+    /// Discovers successfully only while its peer backend is discovering at the same time.
+    struct RendezvousBackend {
+        id: &'static str,
+        arrived: Arc<(Mutex<usize>, Condvar)>,
+    }
+
+    impl ScanBackend for RendezvousBackend {
+        fn kind(&self) -> ScanBackendKind {
+            ScanBackendKind::Mock
+        }
+
+        fn discover(&self) -> Result<Vec<ScanDevice>, ScanError> {
+            let (count, ready) = &*self.arrived;
+            let mut guard = count.lock().unwrap();
+            *guard += 1;
+            ready.notify_all();
+            let (guard, _) = ready.wait_timeout_while(guard, Duration::from_secs(10), |n| *n < 2).unwrap();
+            if *guard < 2 {
+                return Err(ScanError::Backend("peer backend never started discovering".into()));
+            }
+            Ok(vec![ScanDevice {
+                id: self.id.into(),
+                name: self.id.into(),
+                backend: ScanBackendKind::Mock,
+                supports_adf: false,
+                supports_vendor_ui: false,
+            }])
+        }
+
+        fn scan(&self, _req: &ScanRequest, _cancel: Arc<AtomicBool>, _sink: &dyn Fn(ScanEvent)) -> Result<(), ScanError> {
+            Err(ScanError::Backend("not used".into()))
+        }
+    }
+
+    struct PanickingBackend;
+
+    impl ScanBackend for PanickingBackend {
+        fn kind(&self) -> ScanBackendKind {
+            ScanBackendKind::Twain32
+        }
+
+        fn discover(&self) -> Result<Vec<ScanDevice>, ScanError> {
+            panic!("simulated driver panic");
+        }
+
+        fn scan(&self, _req: &ScanRequest, _cancel: Arc<AtomicBool>, _sink: &dyn Fn(ScanEvent)) -> Result<(), ScanError> {
+            Err(ScanError::Backend("not used".into()))
+        }
+    }
+
+    #[test]
+    fn test_scan_manager_discovers_backends_concurrently_in_registration_order() {
+        let arrived = Arc::new((Mutex::new(0), Condvar::new()));
+        let mut manager = ScanManager::new();
+        manager.register(RendezvousBackend { id: "first", arrived: Arc::clone(&arrived) });
+        manager.register(PanickingBackend);
+        manager.register(RendezvousBackend { id: "second", arrived });
+
+        let (devices, errors) = manager.discover_all_with_errors();
+        assert_eq!(devices.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), ["first", "second"]);
+        assert_eq!(errors.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(), [ScanBackendKind::Twain32]);
     }
 
     #[test]

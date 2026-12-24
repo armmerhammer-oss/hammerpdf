@@ -26,7 +26,9 @@ use craft::ui::text::TextField;
 use craft_image_codecs::{ChannelLayout, DecodeOptions, Format, Limits, decode_as_with};
 use egui::{ColorImage, ScrollArea, TextureHandle, TextureOptions, Ui, vec2};
 use pdfcraft_engine::{Edit, FieldConflicts, ScanPostProcess, Session};
-use pdfcraft_scan::{ColorMode, EsclBackend, PaperSize, ScanBackendKind, ScanDevice, ScanEvent, ScanManager, ScanRequest, ScanSource, ScannedPage};
+use pdfcraft_scan::{
+    ColorMode, EsclBackend, PaperSize, ScanBackendKind, ScanDevice, ScanEvent, ScanManager, ScanRequest, ScanSource, ScannedPage, WsdBackend,
+};
 
 use crate::PdfCraftApp;
 
@@ -305,7 +307,7 @@ impl ScanDialogState {
         self.discovery_rx = Some(rx);
         let repaint_ctx = ctx.cloned();
         spawn_worker(move || {
-            let res = EsclBackend::probe_endpoint(&raw).map_err(|e| e.to_string());
+            let res = EsclBackend::probe_endpoint(&raw).or_else(|_| WsdBackend::probe_endpoint(&raw)).map_err(|e| e.to_string());
             let _ = tx.send(DiscoveryMsg::ProbedEscl(res));
             if let Some(c) = repaint_ctx {
                 c.request_repaint();
@@ -340,7 +342,9 @@ impl ScanDialogState {
         let (tx, rx) = mpsc::channel();
         self.scan_rx = Some(rx);
         let manager = Arc::clone(&self.manager);
-        let is_manual_escl = dev.backend == ScanBackendKind::Escl && self.manual_escl_devices.iter().any(|d| d.id == dev.id);
+        let is_manual = self.manual_escl_devices.iter().any(|d| d.id == dev.id);
+        let is_manual_escl = dev.backend == ScanBackendKind::Escl && is_manual;
+        let is_manual_wsd = dev.backend == ScanBackendKind::Wsd && is_manual;
         let repaint_ctx = ctx.cloned();
         spawn_worker(move || {
             let sink_ctx = repaint_ctx.clone();
@@ -352,6 +356,9 @@ impl ScanDialogState {
             };
             let result = if is_manual_escl {
                 let manual = EsclBackend::with_endpoints(vec![req.device_id.clone()]);
+                pdfcraft_scan::ScanBackend::scan(&manual, &req, Arc::clone(&cancel), &sink)
+            } else if is_manual_wsd {
+                let manual = WsdBackend::with_endpoints(vec![req.device_id.clone()]);
                 pdfcraft_scan::ScanBackend::scan(&manual, &req, Arc::clone(&cancel), &sink)
             } else {
                 manager.start_scan(&req, Arc::clone(&cancel), &sink)

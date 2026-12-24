@@ -10,6 +10,7 @@ pub mod pdf;
 pub mod twain32;
 pub mod types;
 pub mod wia;
+pub mod wsd;
 
 pub use escl::{EsclBackend, EsclCapabilities, EsclSourceCaps};
 pub use manager::ScanManager;
@@ -18,3 +19,4 @@ pub use pdf::{DEFAULT_FALLBACK_DPI, MAX_DPI, MAX_PAGE_SIDE_PX, MAX_TOTAL_PIXELS,
 pub use twain32::Twain32Backend;
 pub use types::{ColorMode, PaperSize, ScanBackend, ScanBackendKind, ScanDevice, ScanError, ScanEvent, ScanRequest, ScanSource, ScannedPage};
 pub use wia::WiaBackend;
+pub use wsd::{WsdBackend, WsdCapabilities};

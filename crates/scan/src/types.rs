@@ -8,6 +8,7 @@ pub enum ScanBackendKind {
     Wia,
     Twain32,
     Escl,
+    Wsd,
     Mock,
 }
 
@@ -18,6 +19,7 @@ impl ScanBackendKind {
             Self::Wia => "WIA",
             Self::Twain32 => "TWAIN-32",
             Self::Escl => "eSCL",
+            Self::Wsd => "WSD",
             Self::Mock => "Mock",
         }
     }

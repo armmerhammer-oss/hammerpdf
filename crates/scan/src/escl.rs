@@ -26,8 +26,8 @@ pub const DISCOVERY_READ_TIMEOUT: Duration = Duration::from_secs(2);
 /// Per-page transfer read timeout for `/NextDocument`.
 pub const PAGE_TRANSFER_TIMEOUT: Duration = Duration::from_secs(60);
 
-const MAX_XML_BYTES: usize = 4 * 1024 * 1024;
-const MAX_IMAGE_BYTES: usize = 256 * 1024 * 1024;
+pub(crate) const MAX_XML_BYTES: usize = 4 * 1024 * 1024;
+pub(crate) const MAX_IMAGE_BYTES: usize = 256 * 1024 * 1024;
 const MAX_DECODED_BYTES: u64 = 1 << 30;
 const STANDARD_DPIS: &[u32] = &[75, 100, 150, 200, 300, 600, 1200];
 
@@ -79,7 +79,7 @@ impl EsclCapabilities {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Scheme {
+pub(crate) enum Scheme {
     Http,
     Https,
 }
@@ -101,13 +101,13 @@ impl Scheme {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ParsedUrl {
-    scheme: Scheme,
-    host: String,
-    host_header: String,
-    port: u16,
-    base_path: String,
-    canonical: String,
+pub(crate) struct ParsedUrl {
+    pub(crate) scheme: Scheme,
+    pub(crate) host: String,
+    pub(crate) host_header: String,
+    pub(crate) port: u16,
+    pub(crate) base_path: String,
+    pub(crate) canonical: String,
 }
 
 /// Normalizes a user-supplied host, IP, or URL into an eSCL base URL (e.g. `http://192.168.1.203/eSCL`).
@@ -116,19 +116,23 @@ pub fn normalize_endpoint(host_or_url: &str) -> Result<String, ScanError> {
 }
 
 fn parse_endpoint_url(raw: &str) -> Result<ParsedUrl, ScanError> {
+    parse_http_url(raw, DEFAULT_ESCL_PATH, true)
+}
+
+pub(crate) fn parse_http_url(raw: &str, default_path: &str, trim_escl_segments: bool) -> Result<ParsedUrl, ScanError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(ScanError::InvalidInput("eSCL endpoint cannot be empty".into()));
+        return Err(ScanError::InvalidInput("scanner endpoint cannot be empty".into()));
     }
     if trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(ScanError::InvalidInput("eSCL endpoint contains invalid whitespace or control characters".into()));
+        return Err(ScanError::InvalidInput("scanner endpoint contains invalid whitespace or control characters".into()));
     }
 
     let (scheme, rest) = if let Some((s, after)) = trimmed.split_once("://") {
         let scheme = match s.to_ascii_lowercase().as_str() {
             "http" => Scheme::Http,
             "https" => Scheme::Https,
-            _ => return Err(ScanError::InvalidInput(format!("unsupported eSCL URL scheme `{s}`"))),
+            _ => return Err(ScanError::InvalidInput(format!("unsupported endpoint URL scheme `{s}`"))),
         };
         (scheme, after)
     } else {
@@ -136,7 +140,7 @@ fn parse_endpoint_url(raw: &str) -> Result<ParsedUrl, ScanError> {
     };
 
     if rest.contains(['?', '#', '@']) {
-        return Err(ScanError::InvalidInput("eSCL endpoint must not contain credentials, query, or fragment".into()));
+        return Err(ScanError::InvalidInput("scanner endpoint must not contain credentials, query, or fragment".into()));
     }
 
     let (authority, raw_path) = if rest.parse::<Ipv6Addr>().is_ok() {
@@ -149,7 +153,12 @@ fn parse_endpoint_url(raw: &str) -> Result<ParsedUrl, ScanError> {
 
     let (host, port_opt) = parse_authority(authority)?;
     let port = port_opt.unwrap_or_else(|| scheme.default_port());
-    let base_path = normalize_base_path(raw_path);
+    let base_path = if trim_escl_segments {
+        normalize_base_path(raw_path)
+    } else {
+        let path = raw_path.trim_matches('/');
+        if path.is_empty() { default_path.to_owned() } else { format!("/{path}") }
+    };
 
     let host_display = if host.contains(':') { format!("[{host}]") } else { host.clone() };
     let host_header = if port == scheme.default_port() { host_display } else { format!("{host_display}:{port}") };
@@ -994,7 +1003,7 @@ fn parse_mdns_response(packet: &[u8], peer_ip: IpAddr) -> Vec<String> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-mod native {
+pub(crate) mod native {
     use std::collections::HashSet;
     use std::io::{ErrorKind, Read, Write};
     use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
@@ -1019,27 +1028,27 @@ mod native {
     const BUSY_RETRY_DELAY: Duration = Duration::from_millis(500);
 
     #[derive(Clone, Copy)]
-    struct HttpTimeouts {
-        connect: Duration,
-        read: Duration,
+    pub(crate) struct HttpTimeouts {
+        pub(crate) connect: Duration,
+        pub(crate) read: Duration,
     }
 
-    struct HttpRequest<'a> {
-        method: &'a str,
-        path: &'a str,
-        content_type: Option<&'a str>,
-        body: &'a [u8],
-        max_body: usize,
+    pub(crate) struct HttpRequest<'a> {
+        pub(crate) method: &'a str,
+        pub(crate) path: &'a str,
+        pub(crate) content_type: Option<&'a str>,
+        pub(crate) body: &'a [u8],
+        pub(crate) max_body: usize,
     }
 
-    struct HttpResponse {
-        status: u16,
-        headers: Vec<(String, String)>,
-        body: Vec<u8>,
+    pub(crate) struct HttpResponse {
+        pub(crate) status: u16,
+        pub(crate) headers: Vec<(String, String)>,
+        pub(crate) body: Vec<u8>,
     }
 
     impl HttpResponse {
-        fn header(&self, name: &str) -> Option<&str> {
+        pub(crate) fn header(&self, name: &str) -> Option<&str> {
             self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
         }
     }
@@ -1464,7 +1473,7 @@ mod native {
         Err(ScanError::Backend("eSCL scanner remained busy on NextDocument".into()))
     }
 
-    fn sleep_unless_cancelled(duration: Duration, cancel: &AtomicBool) -> bool {
+    pub(crate) fn sleep_unless_cancelled(duration: Duration, cancel: &AtomicBool) -> bool {
         let mut remaining = duration;
         let step = Duration::from_millis(50);
         while !remaining.is_zero() {
@@ -1525,7 +1534,7 @@ mod native {
         Err(ScanError::Io(format!("connecting to {}: {detail}", url.canonical)))
     }
 
-    fn send_http_request(
+    pub(crate) fn send_http_request(
         url: &ParsedUrl,
         req: HttpRequest<'_>,
         timeouts: HttpTimeouts,

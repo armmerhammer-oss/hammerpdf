@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 pub use pdfcraft_scan::{
     ColorMode, EsclBackend, PaperSize, ScanBackendKind, ScanDevice, ScanError, ScanEvent, ScanManager, ScanRequest, ScanSource, ScannedPage,
+    WsdBackend,
 };
 
 use crate::ocr::{EngineChoice, LANGUAGES, OcrSettings};
@@ -76,12 +77,22 @@ pub struct DiscoveredScanners {
     pub errors: Vec<(ScanBackendKind, ScanError)>,
 }
 
-/// Discovers scanners from all default backends, or probes `escl` directly if provided.
+/// Discovers scanners from all default backends, or probes `escl` (falling back to WSD) directly if provided.
 pub fn discover_scanners(escl: Option<&str>) -> Result<DiscoveredScanners, EditError> {
     if let Some(endpoint) = escl {
-        let dev = EsclBackend::probe_endpoint(endpoint).map_err(map_scan_error)?;
+        let dev = match EsclBackend::probe_endpoint(endpoint) {
+            Ok(dev) => {
+                let mut manager = ScanManager::new();
+                manager.register(EsclBackend::with_endpoints(vec![dev.id.clone()]));
+                return Ok(DiscoveredScanners { manager, devices: vec![dev], errors: Vec::new() });
+            }
+            Err(escl_err) => match WsdBackend::probe_endpoint(endpoint) {
+                Ok(dev) => dev,
+                Err(_) => return Err(map_scan_error(escl_err)),
+            },
+        };
         let mut manager = ScanManager::new();
-        manager.register(EsclBackend::with_endpoints(vec![dev.id.clone()]));
+        manager.register(WsdBackend::with_endpoints(vec![dev.id.clone()]));
         return Ok(DiscoveredScanners { manager, devices: vec![dev], errors: Vec::new() });
     }
     let manager = ScanManager::with_default_backends();
@@ -90,7 +101,7 @@ pub fn discover_scanners(escl: Option<&str>) -> Result<DiscoveredScanners, EditE
 }
 
 fn strip_backend_label(name: &str) -> &str {
-    for kind in [ScanBackendKind::Wia, ScanBackendKind::Twain32, ScanBackendKind::Escl, ScanBackendKind::Mock] {
+    for kind in [ScanBackendKind::Wia, ScanBackendKind::Twain32, ScanBackendKind::Escl, ScanBackendKind::Wsd, ScanBackendKind::Mock] {
         let suffix = format!(" ({})", kind.label());
         if let Some(base) = name.strip_suffix(&suffix) {
             return base.trim();
