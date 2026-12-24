@@ -16,6 +16,7 @@ struct ParsedScanCall {
     color: ColorMode,
     source: ScanSource,
     paper: PaperSize,
+    fast: bool,
     post: ScanPostProcess,
     target_doc: Option<DocId>,
     out_path: Option<PathBuf>,
@@ -44,6 +45,7 @@ impl Automation {
             dpi: parsed.dpi,
             paper: parsed.paper,
             show_vendor_ui: false,
+            fast: parsed.fast,
         };
         let pages = acquire_pages(&discovered.manager, &req).map_err(failed)?;
         let pages_scanned = pages.len();
@@ -129,6 +131,7 @@ fn parse_scan_call(automation: &Automation, a: &Args, out_path: Option<PathBuf>)
         Some(p) => parse_paper_size(p).map_err(|e| ToolError::InvalidArgs(e.to_string()))?,
         None => PaperSize::A4,
     };
+    let fast = a.opt_bool("fast")?.unwrap_or(false);
     let auto_deskew = a.opt_bool("deskew")?.unwrap_or(false);
     let auto_ocr_language = a.opt_str("ocr")?.map(str::to_owned);
     validate_ocr_language(auto_ocr_language.as_deref()).map_err(|e| ToolError::InvalidArgs(e.to_string()))?;
@@ -143,7 +146,18 @@ fn parse_scan_call(automation: &Automation, a: &Args, out_path: Option<PathBuf>)
         None
     };
 
-    Ok(ParsedScanCall { device, escl, dpi, color, source, paper, post: ScanPostProcess { auto_deskew, auto_ocr_language }, target_doc, out_path })
+    Ok(ParsedScanCall {
+        device,
+        escl,
+        dpi,
+        color,
+        source,
+        paper,
+        fast,
+        post: ScanPostProcess { auto_deskew, auto_ocr_language },
+        target_doc,
+        out_path,
+    })
 }
 
 fn select_target_device<'a>(devices: &'a [ScanDevice], device: Option<&str>, explicit_escl: bool) -> Result<&'a ScanDevice> {

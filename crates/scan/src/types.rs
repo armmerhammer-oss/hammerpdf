@@ -69,6 +69,17 @@ pub struct ScanDevice {
     pub supports_vendor_ui: bool,
 }
 
+impl ScanDevice {
+    /// Whether [`ScanRequest::fast`] has an effect: only flatbed pages of Epson network scanners.
+    pub fn offers_fast_scan(&self, source: ScanSource) -> bool {
+        self.backend == ScanBackendKind::Wsd && source == ScanSource::Flatbed && is_epson(&self.name)
+    }
+}
+
+pub(crate) fn is_epson(scanner_name: &str) -> bool {
+    scanner_name.to_ascii_uppercase().contains("EPSON")
+}
+
 /// Parameters for a single scan job.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanRequest {
@@ -79,6 +90,8 @@ pub struct ScanRequest {
     pub dpi: u32,
     pub paper: PaperSize,
     pub show_vendor_ui: bool,
+    /// Trade vertical sharpness for speed where the scanner allows it (see [`ScanDevice::offers_fast_scan`]).
+    pub fast: bool,
 }
 
 impl Default for ScanRequest {
@@ -91,6 +104,7 @@ impl Default for ScanRequest {
             dpi: 300,
             paper: PaperSize::A4,
             show_vendor_ui: false,
+            fast: false,
         }
     }
 }

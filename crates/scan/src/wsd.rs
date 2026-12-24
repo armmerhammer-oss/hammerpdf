@@ -80,6 +80,8 @@ pub struct WsdBackend {
     discovery_timeout: Duration,
     transfer_timeout: Duration,
     cached_caps: Arc<Mutex<HashMap<String, WsdCapabilities>>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    epson_port: u16,
 }
 
 impl Default for WsdBackend {
@@ -97,6 +99,8 @@ impl WsdBackend {
             discovery_timeout: DISCOVERY_TIMEOUT,
             transfer_timeout: PAGE_TRANSFER_TIMEOUT,
             cached_caps: Arc::new(Mutex::new(HashMap::new())),
+            #[cfg(not(target_arch = "wasm32"))]
+            epson_port: crate::epson::EPSON_SCAN_PORT,
         }
     }
 
@@ -994,16 +998,64 @@ mod native {
         DEFAULT_SOAP_CONTENT_TYPE, MAX_IMAGE_BYTES, MAX_XML_BYTES, METADATA_TIMEOUT, WSD_DISCOVERY_PORT, WsdBackend, WsdCapabilities,
         WsdDeviceMetadata, WsdProbeMatch, apply_requested_color_mode, build_cancel_job_xml, build_create_scan_job_xml,
         build_get_scanner_elements_xml, build_retrieve_image_xml, build_transfer_get_xml, build_wsd_probe_xml, extract_soap_fault_from_bytes,
-        extract_wsd_image_payload, next_message_id, parse_create_scan_job_response, parse_probe_matches, parse_scanner_elements_response,
-        parse_transfer_get_response,
+        extract_wsd_image_payload, negotiate_region_mils, next_message_id, parse_create_scan_job_response, parse_probe_matches,
+        parse_scanner_elements_response, parse_transfer_get_response,
     };
+    use crate::epson::{EpsonError, EpsonSession, PageSetup, Stage, stretch_rows};
     use crate::escl::native::{HttpRequest, HttpResponse, HttpTimeouts, send_http_request, sleep_unless_cancelled};
-    use crate::escl::{ParsedUrl, escl_bytes_to_scanned_page, parse_http_url};
-    use crate::types::{ScanBackendKind, ScanDevice, ScanError, ScanEvent, ScanRequest, ScanSource};
+    use crate::escl::{ParsedUrl, decode_page_image, encode_page_image, escl_bytes_to_scanned_page, parse_http_url};
+    use crate::types::{ColorMode, ScanBackendKind, ScanDevice, ScanError, ScanEvent, ScanRequest, ScanSource, ScannedPage, is_epson};
 
     const WSD_MULTICAST_ADDR: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);
     const COMMON_CANON_METADATA_PATH: &str = "/wsd/pnpx-metadata.cgi";
     const COMMON_CANON_SCANSERVICE_PATH: &str = "/wsd/scanservice.cgi";
+
+    /// Scans a flatbed page over the Epson service. `Ok(None)` means WSD should be used.
+    fn scan_epson_page(
+        host: &str,
+        port: u16,
+        req: &ScanRequest,
+        caps: &WsdCapabilities,
+        cancel: &AtomicBool,
+        sink: &dyn Fn(ScanEvent),
+    ) -> Result<Option<ScannedPage>, ScanError> {
+        let is_epson = caps.scanner_name.as_deref().is_some_and(is_epson);
+        if !is_epson || req.source != ScanSource::Flatbed {
+            return Ok(None);
+        }
+        sink(ScanEvent::Progress { message: format!("Starting scan on {host}..."), fraction: None });
+        let setup = PageSetup {
+            color: req.color,
+            dpi: req.dpi,
+            region_mils: negotiate_region_mils(req.paper, caps.platen_min_size, caps.platen_max_size),
+            fast: req.fast,
+        };
+        let on_stage = |stage| {
+            let message = match stage {
+                Stage::WaitingForScanner => "Scanner is resting and goes on by itself within 40 seconds...",
+                Stage::Scanning => "Scanning page...",
+            };
+            sink(ScanEvent::Progress { message: message.into(), fraction: None });
+        };
+        match EpsonSession::open(host, port, cancel).and_then(|mut session| session.scan_page(setup, cancel, &on_stage)) {
+            Ok(page) => {
+                let software_color = (req.color == ColorMode::BlackWhite).then_some(ColorMode::BlackWhite);
+                let scanned = if page.lines_per_inch == page.dpi {
+                    escl_bytes_to_scanned_page(&page.jpeg, f64::from(page.dpi))
+                } else {
+                    decode_page_image(&page.jpeg).and_then(|image| {
+                        let height = u64::from(image.height()) * u64::from(page.dpi) / u64::from(page.lines_per_inch);
+                        let height = u32::try_from(height).map_err(|_| ScanError::Image("scanned page is too tall".into()))?;
+                        encode_page_image(stretch_rows(&image, height)?, f64::from(page.dpi))
+                    })
+                };
+                scanned.and_then(|p| apply_requested_color_mode(p, software_color)).map(Some)
+            }
+            Err(EpsonError::Unavailable(_)) => Ok(None),
+            Err(EpsonError::Interrupted(err)) => Err(err),
+            Err(EpsonError::Cancelled) => Err(ScanError::Cancelled),
+        }
+    }
 
     #[derive(Clone)]
     struct ResolvedWsdTarget {
@@ -1365,6 +1417,21 @@ mod native {
             }
         };
 
+        if let Some(caps) = &caps {
+            match scan_epson_page(&scan_url.host, backend.epson_port, req, caps, &cancel, sink) {
+                Ok(Some(page)) => {
+                    sink(ScanEvent::Page(page));
+                    sink(ScanEvent::Done { pages: 1 });
+                    return Ok(());
+                }
+                Ok(None) => {}
+                Err(err) => {
+                    sink(if err == ScanError::Cancelled { ScanEvent::Cancelled } else { ScanEvent::Error(err.to_string()) });
+                    return Err(err);
+                }
+            }
+        }
+
         sink(ScanEvent::Progress { message: format!("Creating WSD scan job on {}...", scan_url.host), fraction: None });
 
         let job_spec = match build_create_scan_job_xml(&scan_url.canonical, &next_message_id(), req, caps.as_ref()) {
@@ -1610,6 +1677,7 @@ mod tests {
             dpi: 250,
             paper: PaperSize::A4,
             show_vendor_ui: false,
+            fast: false,
         };
         let job = build_create_scan_job_xml(&req.device_id, "urn:uuid:1", &req, Some(&caps)).unwrap();
         assert_eq!(job.dpi, 300);
@@ -1815,6 +1883,32 @@ mod tests {
         assert_eq!(page.height, 16);
         assert!((page.dpi - 150.0).abs() < 0.01);
         assert!(matches!(captured.last(), Some(ScanEvent::Done { pages: 1 })));
+    }
+
+    #[test]
+    fn epson_flatbeds_scan_over_their_native_service() {
+        let image = craft_image_codecs::Image::from_u8(16, 24, craft_image_codecs::ChannelLayout::Gray, vec![200; 16 * 24]).unwrap();
+        let jpeg = craft_image_codecs::encode(&image, craft_image_codecs::Format::Jpeg, &craft_image_codecs::EncodeOptions::default()).unwrap();
+        let scanner = crate::epson::fake::FakeScanner::start(jpeg, 0);
+
+        // Nothing answers WSD at this address, so a page can only come from the native service.
+        let device_id = "http://127.0.0.1:9/WDP/SCAN".to_owned();
+        let mut backend = WsdBackend::without_discovery();
+        backend.epson_port = scanner.port;
+        let caps = WsdCapabilities { scanner_name: Some("EPSON123456 (L3250 Series)".into()), has_platen: true, ..Default::default() };
+        backend.cached_caps.lock().unwrap().insert(device_id.clone(), caps);
+        let request = ScanRequest { device_id, backend: ScanBackendKind::Wsd, color: ColorMode::Grayscale, dpi: 300, ..Default::default() };
+
+        // A fast page arrives with 200 lines per inch and is stretched back to square 300 dpi pixels.
+        for (fast, height) in [(false, 24), (true, 36)] {
+            let events = Mutex::new(Vec::new());
+            let request = ScanRequest { fast, ..request.clone() };
+            backend.scan(&request, Arc::new(AtomicBool::new(false)), &|event| events.lock().unwrap().push(event)).unwrap();
+            let events = events.into_inner().unwrap();
+            let page = events.iter().find_map(|event| if let ScanEvent::Page(page) = event { Some(page) } else { None }).unwrap();
+            assert_eq!((page.width, page.height, page.dpi), (16, height, 300.0));
+            assert!(matches!(events.last(), Some(ScanEvent::Done { pages: 1 })));
+        }
     }
 
     #[test]

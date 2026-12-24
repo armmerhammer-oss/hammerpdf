@@ -14,6 +14,7 @@ struct ScanCliArgs<'a> {
     color: ColorMode,
     source: ScanSource,
     paper: PaperSize,
+    fast: bool,
     deskew: bool,
     ocr: Option<&'a str>,
     append: Option<&'a str>,
@@ -62,7 +63,7 @@ fn check_flag_values(args: &[String]) -> Result<(), CliError> {
 }
 
 fn run_list(args: &[String], json_output: bool) -> Result<(), CliError> {
-    for incompatible in ["--device", "--dpi", "--color", "--source", "--paper", "--deskew", "--ocr", "--append", "--out"] {
+    for incompatible in ["--device", "--dpi", "--color", "--source", "--paper", "--fast", "--deskew", "--ocr", "--append", "--out"] {
         if args.iter().any(|a| a == incompatible) {
             return Err(format!("scan: {incompatible} cannot be used with --list").into());
         }
@@ -121,12 +122,13 @@ fn parse_scan_args<'a>(args: &'a [String], json_output: bool) -> Result<ScanCliA
         Some(raw) => parse_paper_size(raw).map_err(|e| format!("scan: {e}"))?,
         None => PaperSize::A4,
     };
+    let fast = args.iter().any(|a| a == "--fast");
     let deskew = args.iter().any(|a| a == "--deskew");
     let ocr = flag(args, "--ocr");
     validate_ocr_language(ocr).map_err(|e| format!("scan: {e}"))?;
     let append = flag(args, "--append");
 
-    Ok(ScanCliArgs { device, escl, dpi, color, source, paper, deskew, ocr, append, out, json: json_output })
+    Ok(ScanCliArgs { device, escl, dpi, color, source, paper, fast, deskew, ocr, append, out, json: json_output })
 }
 
 fn run_acquire(parsed: &ScanCliArgs<'_>) -> Result<(), CliError> {
@@ -158,6 +160,7 @@ fn run_acquire(parsed: &ScanCliArgs<'_>) -> Result<(), CliError> {
         dpi: parsed.dpi,
         paper: parsed.paper,
         show_vendor_ui: false,
+        fast: parsed.fast,
     };
     let pages = acquire_pages(&discovered.manager, &req).map_err(|e| format!("scan: {e}"))?;
     let post = ScanPostProcess { auto_deskew: parsed.deskew, auto_ocr_language: parsed.ocr.map(str::to_owned) };

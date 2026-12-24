@@ -137,6 +137,7 @@ pub struct ScanDialogState {
     dpi: u32,
     paper: PaperSize,
     show_vendor_ui: bool,
+    fast: bool,
     auto_deskew: bool,
     ocr_enabled: bool,
     ocr_include_english: bool,
@@ -183,6 +184,7 @@ impl ScanDialogState {
             dpi: 300,
             paper: PaperSize::A4,
             show_vendor_ui: false,
+            fast: true,
             auto_deskew: false,
             ocr_enabled: false,
             ocr_include_english: true,
@@ -332,6 +334,7 @@ impl ScanDialogState {
             dpi: self.dpi,
             paper: self.paper,
             show_vendor_ui: self.show_vendor_ui,
+            fast: self.fast,
         };
         self.status_error = None;
         self.status_info = None;
@@ -533,7 +536,7 @@ impl ScanDialogState {
         loop {
             match rx.try_recv() {
                 Ok(ScanEvent::Progress { message, fraction }) => {
-                    self.phase = ScanJobPhase::Scanning { message, fraction };
+                    self.phase = ScanJobPhase::Scanning { message: tl!(&message).to_owned(), fraction };
                 }
                 Ok(ScanEvent::Page(page)) => {
                     let id = self.next_page_id;
@@ -692,6 +695,10 @@ impl ScanDialogState {
                 self.dpi = d;
             }
         });
+
+        if self.current_device().is_some_and(|dev| dev.offers_fast_scan(self.source)) {
+            Checkbox::new(Bind::bound(&mut self.fast)).label(tl!("Fast scan (slightly less sharp)")).enabled(!busy).show(ui);
+        }
 
         let paper_entries = [
             Entry::new(PaperSize::A4, "A4".to_owned()),
@@ -1345,6 +1352,44 @@ mod tests {
             assert_eq!(crate::i18n::tr(th, "Create PDF from Scanner…"), "สร้าง PDF จากเครื่องสแกน…");
         }
         Ok(())
+    }
+
+    #[test]
+    fn test_scan_dialog_offers_fast_scan_only_for_epson_network_flatbeds() {
+        let device = |name: &str| ScanDevice {
+            id: name.to_owned(),
+            name: name.to_owned(),
+            backend: ScanBackendKind::Wsd,
+            supports_adf: true,
+            supports_vendor_ui: false,
+        };
+        let devices = vec![device("EPSON123456 (L3250 Series)"), device("Canon G3000 series")];
+        let mut mgr = ScanManager::new();
+        mgr.register_arc(Arc::new(MockBackend::with_devices(devices.clone())));
+        let mut dialog = ScanDialogState::with_manager(Arc::new(mgr), false);
+        dialog.devices = devices;
+        dialog.selected_device = Some(0);
+
+        let mut h = Harness::builder().with_size(egui::vec2(1000.0, 720.0)).build_eframe(|cc| {
+            crate::PdfCraftApp::install_runtime(&cc.egui_ctx);
+            let mut app = crate::PdfCraftApp::for_unit_tests();
+            let _ = app.set_option(&cc.egui_ctx, "language", "en");
+            crate::dialogs::host::open(&mut app, dialog);
+            app
+        });
+        h.run_steps(2);
+        let label = "Fast scan (slightly less sharp)";
+        h.get_by_role_and_label(egui::accesskit::Role::CheckBox, label).click();
+        h.run_steps(2);
+        assert!(h.state().dialogs.get::<ScanDialogState>().is_some_and(|d| !d.fast), "fast scanning starts on and the checkbox turns it off");
+
+        for (selected, source, offered) in [(0, ScanSource::Adf, false), (1, ScanSource::Flatbed, false), (0, ScanSource::Flatbed, true)] {
+            let d = h.state_mut().dialogs.get_mut::<ScanDialogState>().expect("scan dialog");
+            d.selected_device = Some(selected);
+            d.source = source;
+            h.run_steps(2);
+            assert_eq!(h.query_by_label(label).is_some(), offered, "device {selected}, {source:?}");
+        }
     }
 
     #[test]

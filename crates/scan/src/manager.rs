@@ -233,6 +233,7 @@ mod tests {
             dpi: 300,
             paper: PaperSize::A4,
             show_vendor_ui: false,
+            fast: false,
         };
         manager.start_scan(&req, cancel, &|ev| events_sink.lock().unwrap().push(ev)).unwrap();
 

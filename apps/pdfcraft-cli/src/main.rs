@@ -88,8 +88,8 @@ hammerpdf-cli batch  <files or dirs...> --steps convert,ocr,optimize --out-dir D
                       [--ppi 150] [--quality 60] [--dpi 300] [--language en] [--ocr-all-pages]
 hammerpdf-cli scan   (--list | (--device NAME | --escl HOST) --out out.pdf)
                       [--dpi 300] [--color color|gray|bw] [--source flatbed|adf|duplex]
-                      [--paper a4|letter|legal|auto] [--deskew] [--ocr th|en|th+en]
-                      [--append in.pdf] [--json]
+                      [--paper a4|letter|legal|auto] [--fast] [--deskew]
+                      [--ocr th|en|th+en] [--append in.pdf] [--json]
 hammerpdf-cli tools                                       automation tools and their JSON Schemas
 hammerpdf-cli run    <tool> [key=value …] [--root DIR] [--out image.png]
 hammerpdf-cli run    --script steps.json [--root DIR] [--report]

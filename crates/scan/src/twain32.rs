@@ -825,6 +825,7 @@ mod tests {
             dpi: 300,
             paper: PaperSize::A4,
             show_vendor_ui: false,
+            fast: false,
         };
         backend.scan(&req, Arc::new(AtomicBool::new(false)), &|ev| sink.lock().unwrap().push(ev)).unwrap();
 

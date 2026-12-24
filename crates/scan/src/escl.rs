@@ -593,12 +593,7 @@ pub fn escl_bytes_to_scanned_page(bytes: &[u8], fallback_dpi: f64) -> Result<Sca
         return Ok(ScannedPage { png_bytes: bytes.to_vec(), width, height, dpi, rotation_deg: 0 });
     }
 
-    let limits = craft_image_codecs::Limits::new(MAX_PAGE_SIDE_PX, MAX_PAGE_SIDE_PX, MAX_TOTAL_PIXELS, MAX_DECODED_BYTES);
-    let decode_opts = craft_image_codecs::DecodeOptions { keep_orientation: false, limits };
-    let mut img = craft_image_codecs::decode_with(bytes, &decode_opts).map_err(|e| ScanError::Image(e.to_string()))?;
-    let (width, height) = (img.width(), img.height());
-    validate_pixel_bounds(width, height)?;
-
+    let img = decode_page_image(bytes)?;
     let dpi = if let Some((dx, _)) = img.meta.dpi
         && dx.is_finite()
         && dx > 0.0
@@ -607,6 +602,22 @@ pub fn escl_bytes_to_scanned_page(bytes: &[u8], fallback_dpi: f64) -> Result<Sca
     } else {
         resolve_embedded_or_fallback_dpi(bytes, fallback)
     };
+    encode_page_image(img, dpi)
+}
+
+/// Decodes one scanned picture within the page size limits.
+pub(crate) fn decode_page_image(bytes: &[u8]) -> Result<craft_image_codecs::Image, ScanError> {
+    let limits = craft_image_codecs::Limits::new(MAX_PAGE_SIDE_PX, MAX_PAGE_SIDE_PX, MAX_TOTAL_PIXELS, MAX_DECODED_BYTES);
+    let decode_opts = craft_image_codecs::DecodeOptions { keep_orientation: false, limits };
+    let img = craft_image_codecs::decode_with(bytes, &decode_opts).map_err(|e| ScanError::Image(e.to_string()))?;
+    validate_pixel_bounds(img.width(), img.height())?;
+    Ok(img)
+}
+
+/// Stores a decoded picture as a PNG page of `dpi`.
+pub(crate) fn encode_page_image(mut img: craft_image_codecs::Image, dpi: f64) -> Result<ScannedPage, ScanError> {
+    let (width, height) = (img.width(), img.height());
+    validate_pixel_bounds(width, height)?;
     img.meta.dpi = Some((dpi as f32, dpi as f32));
 
     let enc_opts =
@@ -2181,6 +2192,7 @@ mod tests {
             dpi: 300,
             paper: PaperSize::A4,
             show_vendor_ui: false,
+            fast: false,
         };
         backend.scan(&req, Arc::new(AtomicBool::new(false)), &|ev| sink.lock().unwrap().push(ev)).unwrap();
 
@@ -2441,6 +2453,7 @@ mod tests {
             dpi: 300,
             paper: PaperSize::Letter,
             show_vendor_ui: false,
+            fast: false,
         };
         backend.scan(&req, Arc::new(AtomicBool::new(false)), &|ev| sink.lock().unwrap().push(ev)).unwrap();
         server.stop();
@@ -2563,6 +2576,7 @@ mod tests {
             dpi: 1200,
             paper: PaperSize::A4,
             show_vendor_ui: false,
+            fast: false,
         };
         let (flatbed_xml, flatbed_dpi, flatbed_fmt) = build_scan_settings_xml(&flatbed_req, Some(&caps), None);
         assert_eq!(flatbed_fmt, "image/png");

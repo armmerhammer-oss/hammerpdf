@@ -1686,7 +1686,7 @@ pub fn tools() -> Vec<ToolDef> {
         t(
             "doc_scan",
             "Scan documents",
-            "Discover WIA, TWAIN, or eSCL/AirPrint scanners (`action: \"list\"`) or acquire pages from a scanner into a new unsaved document (`action: \"scan\"`, or append them to an open `doc` as one undoable edit). Supports DPI, colour mode (`color`, `gray`, `bw`), paper source (`flatbed`, `adf`, `duplex`), paper size (`a4`, `letter`, `legal`, `auto`), optional `deskew`, optional `ocr` language (`en`, `th`, `th+en`), explicit `escl` host/URL, and optional `out` path.",
+            "Discover WIA, TWAIN, or eSCL/AirPrint scanners (`action: \"list\"`) or acquire pages from a scanner into a new unsaved document (`action: \"scan\"`, or append them to an open `doc` as one undoable edit). Supports DPI, colour mode (`color`, `gray`, `bw`), paper source (`flatbed`, `adf`, `duplex`), paper size (`a4`, `letter`, `legal`, `auto`), optional `fast`, optional `deskew`, optional `ocr` language (`en`, `th`, `th+en`), explicit `escl` host/URL, and optional `out` path.",
         )
         .cmd("create.scan")
         .with(schema(
@@ -1698,6 +1698,7 @@ pub fn tools() -> Vec<ToolDef> {
                 "color": { "type": "string", "enum": ["color", "gray", "bw"], "description": "Colour mode (default color)." },
                 "source": { "type": "string", "enum": ["flatbed", "adf", "duplex"], "description": "Paper source (default flatbed)." },
                 "paper": { "type": "string", "enum": ["a4", "letter", "legal", "auto"], "description": "Paper size (default a4)." },
+                "fast": { "type": "boolean", "description": "Scan fewer lines down the page: about twice as fast at 300 DPI, less sharp vertically. Only Epson network flatbeds; others ignore it (default false)." },
                 "deskew": { "type": "boolean", "description": "Deskew scanned page images before PDF assembly (default false)." },
                 "ocr": { "type": "string", "description": "Optional OCR language code (for example `en`, `th`, or `th+en`)." },
                 "doc": doc(),

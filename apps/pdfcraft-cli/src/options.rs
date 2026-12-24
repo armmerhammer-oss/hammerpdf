@@ -134,6 +134,7 @@ pub(crate) const SCAN_OPTIONS: &[OptionSpec] = &[
     OptionSpec { name: "--color", takes_value: true },
     OptionSpec { name: "--source", takes_value: true },
     OptionSpec { name: "--paper", takes_value: true },
+    OptionSpec { name: "--fast", takes_value: false },
     OptionSpec { name: "--deskew", takes_value: false },
     OptionSpec { name: "--ocr", takes_value: true },
     OptionSpec { name: "--append", takes_value: true },

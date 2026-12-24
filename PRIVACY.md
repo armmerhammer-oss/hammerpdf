@@ -31,6 +31,7 @@ HammerPDF is offline by default. Network requests occur only in the specific cas
 ### 2.2 Local Scanner Discovery (eSCL / AirScan and WSD)
 - When you open the Scan dialog, HammerPDF can discover or connect to document scanners on your local area network (LAN) via eSCL (`HTTP`/`HTTPS` over local mDNS/DNS-SD or a user-entered local IP/host), as well as local USB scanners via Windows WIA 2.0 and the bundled 32-bit TWAIN helper (`hammerpdf-twain32.exe`). No scan images are sent to external servers.
 - HammerPDF also finds and uses LAN scanners through WSD (Web Services for Devices). Opening the Scan dialog sends a WS-Discovery search message to your local network (multicast `239.255.255.250`, UDP port `3702`), and HammerPDF then exchanges scan settings, status, and scanned pages directly with the scanners that answer. These messages carry a random message ID and the name "HammerPDF", not your name or any document content, and scanned pages travel only from the scanner to your PC.
+- When a scanner found this way is an Epson flatbed, HammerPDF asks it for pages over Epson's own scan service on that scanner (TCP port `1865`), which is faster than WSD. This connection carries only scan settings and the scanned pages, and goes only to the scanner you selected.
 
 ### 2.3 Update Check
 - If you trigger an update check (or run an installation channel with update checking enabled), HammerPDF makes a read-only `HTTPS` request to check published release metadata on GitHub Releases, without sending personal data or usage metrics.
