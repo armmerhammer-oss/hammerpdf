@@ -1,5 +1,5 @@
-//! Community links: the About dialog shows the credits, and the home screen's community card
-//! closes for the run.
+//! Whose app this is: the home screen names HammerPDF alone, and the About dialog shows the credits
+//! of the project it comes from.
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -19,17 +19,20 @@ fn harness(setup: impl FnOnce(&mut PdfCraftApp) + 'static) -> Harness<'static, P
     h
 }
 
+/// The catalogs are the upstream project's, so its name has to be replaced after translating: a
+/// translation must neither be lost nor bring the old name back.
 #[test]
-fn home_community_card_closes_for_this_run() {
-    let mut h = harness(|_| {});
-    h.get_by_role_and_label(egui::accesskit::Role::Group, "Join the ArtCraft community");
-    h.get_by_role_and_label(egui::accesskit::Role::Group, "Join the ArtCraft community").get_by_label("Close").click();
-    h.run_steps(2);
-    assert!(h.state().community_card_closed);
-    assert!(h.query_by_label("Join the ArtCraft community").is_none());
-    assert!(h.query_by_label("Join our Discord").is_none());
-    // Not remembered: a fresh app shows the card again.
-    assert!(!crate::control::new_app().community_card_closed);
+fn home_names_hammerpdf_and_not_the_upstream_project() {
+    for (language, welcome) in [("en", "Welcome to HammerPDF"), ("th", "ยินดีต้อนรับสู่ HammerPDF")] {
+        if language != "en" && !pdfcraft_ui_egui::i18n::catalogs_embedded() {
+            continue;
+        }
+        let h = harness(move |app| app.set_option(&egui::Context::default(), "language", language).unwrap());
+        h.get_by_label_contains(welcome);
+        for upstream in ["PdfCraft", "ArtCraft"] {
+            assert_eq!(h.query_all_by_label_contains(upstream).count(), 0, "{upstream} on Home in {language}");
+        }
+    }
 }
 
 /// Runs frames until the node labelled `label` exists and has stopped moving, then returns it. A table row is named by

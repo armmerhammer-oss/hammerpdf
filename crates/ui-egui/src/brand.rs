@@ -1,20 +1,19 @@
-//! The HammerPDF brand name and mark, drawn from the original geometric SVG in `docs/brand/`.
-//! The pictures come from the framework's SVG source, which bounds the decode and draws nothing
-//! for bytes it cannot read.
-
-use craft::ui::contract::Show as _;
-use craft::ui::display::{Picture, PictureSize};
+//! The HammerPDF brand name and mark, the original geometric SVG in `docs/brand/`.
 
 /// The application name shown in the window title, menus, and About dialog.
 pub const APP_NAME: &str = "HammerPDF";
 
+/// The name the shared catalogs write: they are PdfCraft's, and their English is the lookup key.
+const CATALOG_NAME: &str = "PdfCraft";
+
+/// A catalog text about this app with its own name in it. The text is translated first, under the
+/// name the catalogs know, so renaming the app loses no translation.
+pub(crate) fn named(translated: &str) -> String {
+    translated.replace(CATALOG_NAME, APP_NAME)
+}
+
 /// The HammerPDF geometric mark SVG bytes.
 pub const MARK: &[u8] = include_bytes!("../../../docs/brand/hammerpdf-mark.svg");
-
-/// The square HammerPDF mark at `size`.
-pub(crate) fn mark(ui: &mut egui::Ui, size: PictureSize) {
-    let _ = Picture::svg(APP_NAME.to_string(), MARK).extent(size).show(ui);
-}
 
 #[cfg(test)]
 mod tests {
