@@ -34,7 +34,7 @@ HammerPDF is offline by default. Network requests occur only in the specific cas
 - When a scanner found this way is an Epson flatbed, HammerPDF asks it for pages over Epson's own scan service on that scanner (TCP port `1865`), which is faster than WSD. This connection carries only scan settings and the scanned pages, and goes only to the scanner you selected.
 
 ### 2.3 Update Check
-- If you trigger an update check (or run an installation channel with update checking enabled), HammerPDF makes a read-only `HTTPS` request to check published release metadata on GitHub Releases, without sending personal data or usage metrics.
+- When it starts, and when you choose Help ▸ Check for updates, HammerPDF makes a read-only `HTTPS` request to GitHub for the list of HammerPDF releases (`armmerhammer-oss/hammerpdf`), without sending personal data or usage metrics. You can turn off the check at start in Preferences. Copies installed from the Microsoft Store do not make this request; the Store updates them.
 
 ### 2.4 Opt-in Automation & MCP Server
 - `hammerpdf-cli mcp` and `HammerPDF.exe --control <PORT>` are **disabled by default**, bind strictly to loopback (`127.0.0.1`) or local stdio when explicitly invoked by the user, and require explicit `--automation-read-root` / `--automation-write-root` or token parameters.

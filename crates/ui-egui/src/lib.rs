@@ -9,17 +9,19 @@
 // The settings object in `persist` is one `json!` literal past the default limit of 128.
 #![recursion_limit = "256"]
 
-/// PdfCraft as craft-update knows it, with its 128 px icon and accent colour: the update
-/// prompt shows both, and an AppImage's menu entry gets the icon.
+/// HammerPDF as craft-update knows it: the check asks HammerPDF's own releases. The suite's
+/// PdfCraft entry would offer the upstream app instead.
 #[cfg(not(target_arch = "wasm32"))]
 pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.pdfcraft.png")),
     accent: Some([0xb7, 0x02, 0x28]),
-    ..craft::update::suite::PDFCRAFT
+    developer: "armmerhammer-oss",
+    ..craft::update::app::App::new("hammerpdf", brand::APP_NAME, "Reading, organizing and scanning PDFs", "armmerhammer-oss/hammerpdf")
 };
 
-/// HammerPDF as the framework's services know it (the host, About, recovery).
-pub const APP_INFO: craft::host::AppInfo = craft::host::AppInfo { id: "pdfcraft", name: brand::APP_NAME, version: env!("CARGO_PKG_VERSION") };
+/// HammerPDF as the framework's services know it (the host, About, recovery). The id is its own:
+/// under `pdfcraft` the update dialogs name the suite's developer. [`theme`] keeps the colours.
+pub const APP_INFO: craft::host::AppInfo = craft::host::AppInfo { id: "hammerpdf", name: brand::APP_NAME, version: env!("CARGO_PKG_VERSION") };
 
 /// Translate an English UI string into the current language (see [`i18n`]).
 macro_rules! tl {
@@ -103,6 +105,7 @@ mod platform;
 mod script_dialog;
 mod sponsor;
 mod state;
+pub(crate) mod theme;
 mod tools;
 mod workflows;
 
@@ -141,6 +144,8 @@ use platform::macos_association;
 #[cfg(not(target_arch = "wasm32"))]
 use platform::open_worker;
 pub use platform::ui_scale;
+#[cfg(not(target_arch = "wasm32"))]
+pub use platform::updates::checks_at_start;
 #[cfg(not(target_arch = "wasm32"))]
 use state::OpenRequest;
 pub use state::{

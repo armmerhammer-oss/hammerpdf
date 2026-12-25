@@ -80,7 +80,7 @@ impl AppServices {
     ) -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         let updater = {
-            let updater = craft::update::updater::Updater::new(&UPDATE_APP, pdfcraft_engine::build_info::version().to_string());
+            let updater = craft::update::updater::Updater::new(&UPDATE_APP, pdfcraft_engine::build_info::release_version());
             match update_source {
                 Some(source) => updater.with_source(source),
                 None => updater,
@@ -605,8 +605,8 @@ impl PdfCraftApp {
             .density(craft::theme::Size::Comfortable)
             .direction(direction)
             .scale(Scale::new(crate::ui_scale::zoom(self.ui_scale, system, native)));
-        if let Ok(theme) = craft::theme::ThemeId::parse("craft.graphite") {
-            root.set_theme(theme);
+        if let Some(theme) = crate::theme::hammerpdf() {
+            root = root.library_theme(theme);
         }
         root.sizes = Arc::clone(sizes);
         // Windows caption buttons and the free title band keep the normal arrow while remaining draggable.

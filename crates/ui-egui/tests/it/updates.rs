@@ -22,7 +22,7 @@ fn release(tag: &str) -> craft::update::Release {
     craft::update::Release {
         tag: tag.to_string(),
         version: craft::update::parse_version(tag),
-        html_url: format!("https://github.com/storytold/pdfcraft/releases/tag/{tag}"),
+        html_url: format!("https://github.com/armmerhammer-oss/hammerpdf/releases/tag/{tag}"),
         ..Default::default()
     }
 }
@@ -113,6 +113,30 @@ fn a_newer_release_is_offered_for_download() {
     h.key_press(egui::Key::Escape);
     h.run_steps(3);
     assert!(!update_dialog_open(&h), "Escape closes the dialog");
+}
+
+/// Both dialogs a found release can show name HammerPDF and nobody else: the framework adds the
+/// suite's developer ("by ArtCraft") for an app it knows by id.
+#[test]
+fn the_update_dialogs_name_hammerpdf_and_not_the_suites_developer() {
+    for at_start in [true, false] {
+        let source = source(Ok(Some("v99.0.0")));
+        let mut h = Harness::builder().with_size(egui::vec2(1200.0, 800.0)).build_eframe(move |cc| {
+            crate::support::install_runtime(&cc.egui_ctx);
+            let host = Arc::new(Host::builder(pdfcraft_ui_egui::APP_INFO).build());
+            let mut app = PdfCraftApp::with_host(host, services_asking(Some(source)));
+            app.set_option(&egui::Context::default(), "language", "en").unwrap();
+            app.set_startup_update_check(at_start);
+            app
+        });
+        if !at_start {
+            assert!(h.execute("help.check_updates"));
+        }
+        let shown = crate::support::step_until(&mut h, |h| h.query_by_label_contains("99.0.0 is available").is_some());
+        assert!(shown, "the release is offered (at start: {at_start})");
+        assert!(h.query_by_label_contains("HammerPDF 99.0.0 is available").is_some(), "at start: {at_start}");
+        assert!(h.query_by_label_contains("by ArtCraft").is_none(), "at start: {at_start}");
+    }
 }
 
 /// The desktop app's start, with `settings` applied, and the count of what the source was asked.

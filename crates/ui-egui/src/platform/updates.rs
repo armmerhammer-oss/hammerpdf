@@ -12,8 +12,31 @@ use craft::update::updater::{Action, Status};
 
 use crate::PdfCraftApp;
 
-/// Where every PdfCraft release is listed.
-pub const RELEASES_PAGE: &str = "https://github.com/storytold/pdfcraft/releases";
+/// Where every HammerPDF release is listed.
+pub const RELEASES_PAGE: &str = "https://github.com/armmerhammer-oss/hammerpdf/releases";
+
+/// HammerPDF in the Microsoft Store.
+#[cfg(not(target_arch = "wasm32"))]
+pub const STORE_PAGE: &str = "https://apps.microsoft.com/detail/9NF3X1TT73XS";
+
+/// Whether this copy asks for a newer release when it starts. A build that is no release has no
+/// number to compare, and the Microsoft Store updates its own copies.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn checks_at_start() -> bool {
+    pdfcraft_engine::build_info::RELEASE.is_some() && !is_store_copy()
+}
+
+/// Whether the Microsoft Store installed this copy.
+#[cfg(not(target_arch = "wasm32"))]
+fn is_store_copy() -> bool {
+    std::env::current_exe().is_ok_and(|exe| in_store_folder(&exe))
+}
+
+/// Whether `exe` is under `WindowsApps`, the folder that holds every Store app on its drive.
+#[cfg(not(target_arch = "wasm32"))]
+fn in_store_folder(exe: &std::path::Path) -> bool {
+    exe.to_string_lossy().split(['\\', '/']).any(|part| part.eq_ignore_ascii_case("WindowsApps"))
+}
 
 impl PdfCraftApp {
     /// Whether the app asks for a newer release on its first frame (off until the desktop app turns it on).
@@ -23,10 +46,15 @@ impl PdfCraftApp {
     }
 
     /// Help ▸ Check for updates: ask for the latest release. The result dialog opens while the
-    /// updater's status is not idle ([`Self::update_logic`]).
+    /// updater's status is not idle ([`Self::update_logic`]). A Store copy opens its Store page:
+    /// a download from GitHub would install a second copy beside it.
     pub fn check_for_updates(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        self.updater.check_now();
+        if is_store_copy() {
+            self.open_url(STORE_PAGE);
+        } else {
+            self.updater.check_now();
+        }
         #[cfg(target_arch = "wasm32")]
         self.open_url(RELEASES_PAGE);
     }
@@ -93,7 +121,7 @@ impl PdfCraftApp {
             return;
         }
         if !self.dialogs.is_open::<UpdateCheckDialog>() {
-            self.dialogs.open(UpdateCheckDialog::new(env!("CARGO_PKG_VERSION")));
+            self.dialogs.open(UpdateCheckDialog::new(pdfcraft_engine::build_info::release_version()));
         }
         let (status, installing, message) = (self.updater.status().clone(), self.updater.is_installing(), self.updater.status_message());
         if let Some(dialog) = self.dialogs.get_mut::<UpdateCheckDialog>() {
@@ -129,5 +157,27 @@ impl PdfCraftApp {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn updates_come_from_hammerpdf_and_never_from_upstream() {
+        assert_eq!(crate::UPDATE_APP.repo, "armmerhammer-oss/hammerpdf");
+        assert_eq!(crate::UPDATE_APP.releases_url(), RELEASES_PAGE);
+        assert_eq!(crate::UPDATE_APP.name, crate::brand::APP_NAME);
+        assert!(crate::UPDATE_APP.former_ids.is_empty() && crate::UPDATE_APP.former_names.is_empty());
+    }
+
+    #[test]
+    fn only_copies_under_windowsapps_are_the_stores() {
+        assert!(in_store_folder(Path::new(r"C:\Program Files\WindowsApps\hammerpdf.HammerPDF_1.0.5.0_x64__abc\HammerPDF.exe")));
+        assert!(in_store_folder(Path::new(r"D:\windowsapps\hammerpdf.HammerPDF_1.0.5.0_x64__abc\HammerPDF.exe")));
+        assert!(!in_store_folder(Path::new(r"C:\Users\a\AppData\Local\Programs\HammerPDF\HammerPDF.exe")));
+        assert!(!in_store_folder(Path::new(r"D:\WindowsApps backup\HammerPDF-win-x64\HammerPDF.exe")));
     }
 }
