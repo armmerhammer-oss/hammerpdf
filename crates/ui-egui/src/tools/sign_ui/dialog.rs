@@ -532,9 +532,9 @@ fn sign_as(
     }
     if in_os_key_store {
         let note = if entry.path.starts_with("windows:") {
-            tl!("The key is in the Windows certificate store, which may ask to allow PdfCraft to use it.")
+            tl!("The key is in the Windows certificate store, which may ask to allow HammerPDF to use it.")
         } else {
-            tl!("The key is in the macOS Keychain, which may ask to allow PdfCraft to use it.")
+            tl!("The key is in the macOS Keychain, which may ask to allow HammerPDF to use it.")
         };
         Notice::new(Tone::Info, note).show(ui);
     } else {

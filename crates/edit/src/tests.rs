@@ -15329,7 +15329,7 @@ fn remove_crop_reports_a_recorded_crop_it_cannot_strip() {
     assert!(images::page_images(&doc, 0).unwrap()[0].has_editor_crop());
     let before = page_content_bytes(&doc, 0);
     let err = remove_crop(&mut doc, 0, 0).unwrap_err().to_string();
-    assert!(err.contains("cannot be safely removed") && !err.contains("has no PdfCraft crop"), "{err}");
+    assert!(err.contains("cannot be safely removed") && !err.contains("has no HammerPDF crop"), "{err}");
     assert_eq!(page_content_bytes(&doc, 0), before);
 }
 

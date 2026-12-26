@@ -2114,7 +2114,7 @@ source = "https://github.com/storytold/craft-i18n (pinned by commit in craft-i18
 licence = "MIT OR Apache-2.0"
 attribution = "https://github.com/storytold/craft-i18n/blob/main/ATTRIBUTION.md"
 kind = "translation"
-usage = "Interface text in languages other than English, embedded by crates/ui-egui/build.rs and looked up through craft-libs' craft-i18n crate; a build without CRAFT_I18N_DIR is English only. Clean-room translations from PdfCraft's English interface labels"
+usage = "Interface text in languages other than English, embedded by crates/ui-egui/build.rs and looked up through craft-libs' craft-i18n crate; a build without CRAFT_I18N_DIR is English only. The build writes HammerPDF for PdfCraft in the embedded copies, except in the links to PdfCraft. Clean-room translations from PdfCraft's English interface labels"
 
 [[build_input]]
 name = "craft-fonts"

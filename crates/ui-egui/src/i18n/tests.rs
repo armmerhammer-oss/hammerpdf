@@ -32,6 +32,24 @@ fn app_catalog(code: &str) -> &'static str {
     CRAFT_I18N.iter().find(|(c, ..)| *c == code).map_or("", |(_, _, app)| *app)
 }
 
+/// The catalogs are upstream PdfCraft's, and `build.rs` writes this app's name into them. No text
+/// of the interface, in English or translated, calls this app PdfCraft; only the two links to the
+/// upstream project keep its name.
+#[test]
+fn every_text_names_this_app() {
+    let upstream = ["PdfCraft web page", "PdfCraft on GitHub"];
+    for (_, english) in english_keys() {
+        assert!(upstream.contains(&english.as_str()) || !english.contains("PdfCraft"), "{english:?}");
+    }
+    needs_catalogs!();
+    for lang in Lang::all().filter(|l| *l != Lang::EN) {
+        assert!(tr(lang, "About HammerPDF").contains("HammerPDF") && has(lang, "About HammerPDF"), "{}: the renamed row is found", lang.code());
+        for (_, english, translation) in rows(app_catalog(lang.code())) {
+            assert!(upstream.contains(&english.as_str()) || !translation.contains("PdfCraft"), "{}: {translation:?}", lang.code());
+        }
+    }
+}
+
 #[test]
 fn the_macos_bundle_declares_every_interface_language() {
     // AppKit translates its own dialogs (open and save panels) only into the languages the app
@@ -519,7 +537,7 @@ fn arabic_catalog_stays_logical() {
     needs_catalogs!();
     let ar = arabic();
     assert_eq!(tr(ar, "Save as…"), "حفظ باسم…");
-    assert_eq!(tr(ar, "About PdfCraft"), "حول PdfCraft");
+    assert_eq!(tr(ar, "About HammerPDF"), "حول HammerPDF");
     assert_eq!(tr(ar, "Name:"), "الاسم:");
     assert_eq!(tr(ar, "Issued by: "), "صادرة عن: ");
     // Placeholders survive in their logical positions.

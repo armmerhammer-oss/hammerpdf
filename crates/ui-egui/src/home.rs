@@ -21,7 +21,7 @@ use craft::ui::style::{DataColor, SurfaceKind};
 use craft::ui::tile_grid::{CaptionPlace, GridZoom, Tile, TileGrid, TilePartEvent};
 use pdfcraft_engine::catalog::{self, ToolGroup};
 
-use crate::{PdfCraftApp, brand, panels::human_size};
+use crate::{PdfCraftApp, panels::human_size};
 
 pub mod folders_ui;
 
@@ -152,9 +152,9 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
         // Open is in the title bar, as in production.
         .offers_open(false)
         .pinned_title(tl!("Folders").to_string())
-        .drop_hint(brand::named(tl!("Files you open in PdfCraft appear here")))
+        .drop_hint(tl!("Files you open in HammerPDF appear here"))
         .section(StartPlace::BeforeRecent, |ui, _| {
-            let _ = Text::new(brand::named(tl!("Welcome to PdfCraft"))).role(TypeRole::Display).show(ui);
+            let _ = Text::new(tl!("Welcome to HammerPDF")).role(TypeRole::Display).show(ui);
             let _ = Text::new(tl!("An open-source PDF workbench — local, private, and scriptable.").to_string()).show(ui);
             Stack::new().label(tl!("Recommended tools")).fill_width().surface(SurfaceKind::Raised).pad(Pad::Regular).show(ui, |ui, _| {
                 let _ = Text::new(tl!("Recommended tools").to_string()).role(TypeRole::Heading).show(ui);
@@ -187,9 +187,7 @@ pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
         })
         .section(StartPlace::AfterSections, |ui, _| {
             let _ = Text::new(tl!("Privacy").to_uppercase()).role(TypeRole::Label).show(ui);
-            let _ =
-                Text::new(brand::named(tl!("PdfCraft works offline. No telemetry, no account, and no cloud processing unless you add a provider.")))
-                    .show(ui);
+            let _ = Text::new(tl!("HammerPDF works offline. No telemetry, no account, and no cloud processing unless you add a provider.")).show(ui);
         });
     #[cfg(not(target_arch = "wasm32"))]
     {

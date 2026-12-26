@@ -26,12 +26,13 @@ fn main() {
     .unwrap_or(Value::Null);
     let people = read(&dir.join("people.toml"), "contributors are shown by username only", |t| t.parse::<toml::Table>().map_err(|e| e.to_string()))
         .unwrap_or_default();
-    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default()).join("credits.rs");
+    let out_dir = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default());
+    let out = out_dir.join("credits.rs");
     if let Err(e) = std::fs::write(&out, generate(&json, &people)) {
         println!("cargo::warning=writing {}: {e}", out.display());
     }
     let out = out.with_file_name("craft_i18n.rs");
-    if let Err(e) = std::fs::write(&out, craft_i18n()) {
+    if let Err(e) = std::fs::write(&out, craft_i18n(&out_dir)) {
         println!("cargo::error=writing {}: {e}", out.display());
     }
 }
@@ -39,8 +40,28 @@ fn main() {
 /// The catalog this app reads in each locale: `locales/<locale>/pdfcraft.tsv`.
 const APP_CATALOG: &str = "pdfcraft.tsv";
 
-/// `CRAFT_I18N` from `CRAFT_I18N_DIR`: the `Embedded` list the craft-i18n crate reads.
-fn craft_i18n() -> String {
+/// The app's name in the catalogs, which are upstream PdfCraft's.
+const CATALOG_NAME: &str = "PdfCraft";
+
+/// The name of this app (`brand::APP_NAME`), which the interface's English uses.
+const APP_NAME: &str = "HammerPDF";
+
+/// The English of the catalog rows that mean the upstream project, not this app.
+const UPSTREAM_ROWS: [&str; 2] = ["PdfCraft web page", "PdfCraft on GitHub"];
+
+/// `catalog` with this app's name for PdfCraft's in every row (`context`, English, translation), so
+/// that the interface's English still finds its translation, and the translation names this app.
+fn renamed(catalog: &str) -> String {
+    let row = |line: &str| match line.split('\t').nth(1) {
+        Some(english) if !UPSTREAM_ROWS.contains(&english) => line.replace(CATALOG_NAME, APP_NAME),
+        _ => line.to_string(),
+    };
+    catalog.split_inclusive('\n').map(row).collect()
+}
+
+/// `CRAFT_I18N` from `CRAFT_I18N_DIR`: the `Embedded` list the craft-i18n crate reads. The app's
+/// catalogs are embedded from copies in `OUT_DIR` that name this app ([`renamed`]).
+fn craft_i18n(out: &std::path::Path) -> String {
     println!("cargo::rerun-if-env-changed=CRAFT_I18N_DIR");
     println!("cargo::rerun-if-env-changed=CRAFT_I18N_REQUIRED");
     let required = std::env::var("CRAFT_I18N_REQUIRED").is_ok_and(|v| v.trim() == "1");
@@ -48,7 +69,7 @@ fn craft_i18n() -> String {
         // Not canonicalized: on Windows that gives `\\?\C:\…`, which `include_str!` can't read.
         Some(dir) => {
             let resolved = resolve_i18n_dir(std::path::Path::new(&dir));
-            match locales(&resolved.join("locales")) {
+            match locales(&resolved.join("locales")).and_then(|entries| rename(entries, out)) {
                 Ok(entries) => entries,
                 Err(e) => {
                     let level = if required { "error" } else { "warning" };
@@ -73,6 +94,17 @@ fn craft_i18n() -> String {
     }
     o.push_str("];\n");
     o
+}
+
+/// `entries` with each app catalog replaced by its [`renamed`] copy in `out`.
+fn rename(mut entries: Vec<Locale>, out: &std::path::Path) -> Result<Vec<Locale>, String> {
+    for (code, _, app) in &mut entries {
+        let copy = out.join(format!("pdfcraft-{code}.tsv"));
+        let catalog = std::fs::read_to_string(&*app).map_err(|e| format!("reading {}: {e}", app.display()))?;
+        std::fs::write(&copy, renamed(&catalog)).map_err(|e| format!("writing {}: {e}", copy.display()))?;
+        *app = copy;
+    }
+    Ok(entries)
 }
 
 /// Resolve a relative `CRAFT_I18N_DIR` (such as `"..\craft-i18n"`) against the workspace root

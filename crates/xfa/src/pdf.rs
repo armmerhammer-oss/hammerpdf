@@ -807,7 +807,7 @@ impl Emitter<'_> {
                         const PREFIX: &str = "some of the form's text has characters the standard fonts can't draw";
                         if !self.warnings.iter().any(|w| w.starts_with(PREFIX)) {
                             self.warnings.push(format!(
-                                "{PREFIX} (the first is \"{}\" (U+{:04X})); they are shown as ? until PdfCraft can embed fonts for them",
+                                "{PREFIX} (the first is \"{}\" (U+{:04X})); they are shown as ? until HammerPDF can embed fonts for them",
                                 c.escape_debug(),
                                 u32::from(c)
                             ));
@@ -950,7 +950,7 @@ impl Emitter<'_> {
         }
         let Some(target) = link_target(href) else {
             if !self.warnings.iter().any(|w| w.starts_with(LINK_LEFT_OUT)) {
-                self.warnings.push(format!("{LINK_LEFT_OUT}: PdfCraft makes links only of web (http, https) and email (mailto) addresses"));
+                self.warnings.push(format!("{LINK_LEFT_OUT}: HammerPDF makes links only of web (http, https) and email (mailto) addresses"));
             }
             return None;
         };

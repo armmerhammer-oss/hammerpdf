@@ -2475,9 +2475,9 @@ fn remove_image_crop(doc: &mut Document, p: &pdfcraft_model::Page, all: &[Conten
         return Err(EditError::Invalid(if !crops(ops.len())?.is_empty() {
             "the image's crop may also clip what a content stream that is damaged or can't be decoded draws, so it isn't removed".into()
         } else if img.has_editor_crop() {
-            "the image's PdfCraft crop cannot be safely removed from its current scope".into()
+            "the image's HammerPDF crop cannot be safely removed from its current scope".into()
         } else {
-            "the image has no PdfCraft crop to remove".into()
+            "the image has no HammerPDF crop to remove".into()
         }));
     }
     let crops = crops_there;

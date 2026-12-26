@@ -19,7 +19,7 @@ fn harness(setup: impl FnOnce(&mut PdfCraftApp) + 'static) -> Harness<'static, P
     h
 }
 
-/// The catalogs are the upstream project's, so its name has to be replaced after translating: a
+/// The catalogs are the upstream project's, and the build writes this app's name into them: a
 /// translation must neither be lost nor bring the old name back.
 #[test]
 fn home_names_hammerpdf_and_not_the_upstream_project() {
@@ -32,6 +32,25 @@ fn home_names_hammerpdf_and_not_the_upstream_project() {
         for upstream in ["PdfCraft", "ArtCraft"] {
             assert_eq!(h.query_all_by_label_contains(upstream).count(), 0, "{upstream} on Home in {language}");
         }
+    }
+}
+
+/// The upstream chat is a link in the Help menu, not a button beside this app's own, and
+/// Preferences speaks of this app.
+#[test]
+fn the_title_bar_and_preferences_name_hammerpdf() {
+    for (language, reopen) in
+        [("en", "Reopen the files that were open when HammerPDF last closed"), ("th", "เปิดไฟล์ที่เปิดค้างไว้ตอนปิด HammerPDF ครั้งล่าสุดอีกครั้ง")]
+    {
+        if language != "en" && !pdfcraft_ui_egui::i18n::catalogs_embedded() {
+            continue;
+        }
+        let mut h = harness(move |app| app.set_option(&egui::Context::default(), "language", language).unwrap());
+        assert_eq!(h.query_all_by_label_contains("Discord").count(), 0, "in {language}");
+        h.state_mut().set_option(&egui::Context::default(), "dialog", "preferences").unwrap();
+        h.run_steps(4);
+        assert!(h.query_all_by_label_contains(reopen).count() >= 1, "in {language}");
+        assert_eq!(h.query_all_by_label_contains("PdfCraft").count(), 0, "in {language}");
     }
 }
 

@@ -275,7 +275,7 @@ fn format_unavailable_text(engine: EngineChoice, language: &str, why: &str) -> S
         )
         .to_string(),
         EngineChoice::Ocrs | EngineChoice::Auto => tl!(
-            "Text recognition isn't installed: its model files are missing. Reinstall PdfCraft, or set PDFCRAFT_MODELS to the folder that holds them."
+            "Text recognition isn't installed: its model files are missing. Reinstall HammerPDF, or set PDFCRAFT_MODELS to the folder that holds them."
         )
         .to_string(),
     }

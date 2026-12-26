@@ -1,16 +1,8 @@
 //! The HammerPDF brand name and mark, the original geometric SVG in `docs/brand/`.
 
-/// The application name shown in the window title, menus, and About dialog.
+/// The application name shown in the window title, menus, and About dialog. `build.rs` writes the
+/// same name into the embedded translations.
 pub const APP_NAME: &str = "HammerPDF";
-
-/// The name the shared catalogs write: they are PdfCraft's, and their English is the lookup key.
-const CATALOG_NAME: &str = "PdfCraft";
-
-/// A catalog text about this app with its own name in it. The text is translated first, under the
-/// name the catalogs know, so renaming the app loses no translation.
-pub(crate) fn named(translated: &str) -> String {
-    translated.replace(CATALOG_NAME, APP_NAME)
-}
 
 /// The HammerPDF geometric mark SVG bytes.
 pub const MARK: &[u8] = include_bytes!("../../../docs/brand/hammerpdf-mark.svg");
